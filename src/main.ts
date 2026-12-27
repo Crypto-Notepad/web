@@ -3,8 +3,11 @@ import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dia
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import type { KeyFile } from './key-file.ts';
 import { startUpdates } from './updates.ts';
+import { startInstall } from './install.ts';
+import { startShortcuts } from './shortcuts.ts';
 import { startTheme } from './theme.ts';
-import { getDevice, trackViewport } from './viewport.ts';
+import { getDevice } from './device.ts';
+import { trackViewport } from './viewport.ts';
 
 const appName = 'Crypto Notepad';
 const maxFileSize = 50 * 1024 * 1024;
@@ -149,6 +152,13 @@ async function newNote(): Promise<void> {
         setNote(createNote(), '');
         setState('Ready');
         editor.focus();
+    }
+}
+
+/** A page can't open the list of files until the user taps something, so it asks for a tap */
+async function openAfterTap(): Promise<void> {
+    if (await ask('Select the note to open.', 'Cancel', 'Open') === 1) {
+        await openNote(pickFile);
     }
 }
 
@@ -454,6 +464,11 @@ function start(): void {
     startTheme();
     addEventListeners();
     update();
+    startInstall();
+    startShortcuts({
+        new: () => runCommand('Unable to create a note:', newNote),
+        open: () => runCommand('Unable to open the file:', openAfterTap)
+    });
     void startUpdates(isChanged);
 }
 

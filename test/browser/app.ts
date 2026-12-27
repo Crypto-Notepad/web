@@ -312,6 +312,155 @@ export function testApp(engine: BrowserType): void {
             }
         });
 
+        const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+        /** The question of a browser for installing the app, as Chrome sends it */
+        const sendInstallPrompt = (page: Page, outcome: 'accepted' | 'dismissed') => page.evaluate((outcome) => {
+            const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+                prompt: async () => { (window as any).asked = true; },
+                userChoice: Promise.resolve({ outcome })
+            });
+            dispatchEvent(event);
+            return event.defaultPrevented;
+        }, outcome);
+
+        test('the settings offer to install the app only where it is possible', async () => {
+            const page = await openApp();
+            assert.equal(await sendInstallPrompt(page, 'accepted'), true, 'no banner of the browser');
+            await page.click('#settings-button');
+            assert.equal(await page.isVisible('#install-app-button'), true);
+            await page.click('#install-app-button');
+            await page.waitForFunction(() => (window as any).asked === true);
+            await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('#install-app-button')!.disabled === false);
+            await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+            assert.equal(await page.isVisible('#install-app-button'), false);
+            assert.match((await page.textContent('#install-text'))!, /installed/);
+            await close(page);
+
+            const canceled = await openApp();
+            await sendInstallPrompt(canceled, 'dismissed');
+            await canceled.click('#settings-button');
+            await canceled.click('#install-app-button');
+            await canceled.waitForFunction(() => document.querySelector('#install-text')!.textContent!.includes('canceled'));
+            assert.equal(await canceled.isVisible('#install-app-button'), false);
+            await close(canceled);
+
+            // The same page with its own window has nothing to install
+            const installed = await openApp(server.url, { viewport: { width: 360, height: 640 } });
+            await installed.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+            await installed.reload();
+            await sendInstallPrompt(installed, 'accepted');
+            await installed.click('#settings-button');
+            assert.equal(await installed.isVisible('#install'), false);
+            await close(installed);
+
+            const phone = await openApp(server.url, { userAgent: iPhone, viewport: { width: 360, height: 640 }, hasTouch: true });
+            await phone.click('#settings-button');
+            assert.equal(await phone.isVisible('#install-app-button'), false);
+            assert.match((await phone.textContent('#install-text'))!, /Share.*Add to Home Screen/);
+            assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 360);
+            await close(phone);
+
+            const standalone = await openApp(server.url, { userAgent: iPhone, hasTouch: true });
+            await standalone.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+            await standalone.reload();
+            await standalone.click('#settings-button');
+            assert.equal(await standalone.isVisible('#install'), false);
+            await close(standalone);
+        });
+
+        test('shortcuts of the icon create a note and open a file, and work offline', async () => {
+            const ownServer = await startServer();
+            ownServers.push(ownServer);
+            const page = await openApp(`${ownServer.url}?action=new`);
+            assert.equal(await page.evaluate(() => document.activeElement?.id), 'editor');
+            assert.equal(new URL(page.url()).search, '', 'a reload must not repeat the command');
+
+            const opening = await openApp(`${ownServer.url}?action=open`);
+            assert.equal(await opening.textContent('#message-text'), 'Select the note to open.');
+            const chooser = opening.waitForEvent('filechooser');
+            await opening.click('#message-dialog .primary');
+            await (await chooser).setFiles(toFile('note.cnp', readSample('v2.0.0.cnp')));
+            await opening.fill('#open-dialog [name=password]', samplePassword);
+            await opening.click('#open-dialog .primary');
+            await opening.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await getText(opening), sampleText);
+            await opening.reload();
+            assert.equal(await opening.isVisible('#message-dialog'), false);
+            await waitForWorker(opening); // the context is not closed while it loads files
+            await opening.context().close();
+
+            // Offline, with the query: the service worker has only the paths
+            await waitForWorker(page);
+            await page.reload();
+            ownServer.close();
+            await page.goto(`${ownServer.url}?action=new&x=1`);
+            assert.equal(await page.title(), 'Unnamed.cnp – Crypto Notepad');
+            assert.equal(await page.evaluate(() => document.activeElement?.id), 'editor');
+            await page.goto(`${ownServer.url}index.html?action=open`);
+            assert.equal(await page.textContent('#message-text'), 'Select the note to open.');
+            await page.waitForLoadState('networkidle');
+            await page.context().close();
+            assert.deepEqual(problems.splice(0).filter((problem) => !problem.startsWith('request to')), []); // the address of the server is different
+        });
+
+        test('a shortcut sent to a window with a note that is not saved does not remove the text', async () => {
+            const launched = await openApp(server.url);
+            await launched.context().addInitScript(() => {
+                let consumer: (params: { targetURL?: string }) => void = () => undefined;
+                Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (callback: typeof consumer) => { consumer = callback; } } }); // Chromium has its own
+                (window as any).launch = (targetURL: string) => consumer({ targetURL });
+            });
+            await launched.reload();
+            await launched.fill('#editor', text);
+            for (const action of ['new', 'open']) {
+                await launched.evaluate((action) => (window as any).launch(`https://localhost/web/?action=${action}`), action);
+                if (action === 'new') {
+                    assert.equal(await launched.textContent('#message-text'), 'Do you want to save changes to "Unnamed.cnp"?');
+                    await launched.click('#message-dialog button:first-child'); // Cancel
+                } else {
+                    await launched.click('#message-dialog button:first-child');
+                }
+                await launched.waitForSelector('#message-dialog', { state: 'hidden' });
+                await launched.waitForTimeout(100); // the command is finished a moment after the dialog is closed
+                assert.equal(await getText(launched), text);
+            }
+            await launched.evaluate(() => (window as any).launch('https://localhost/web/')); // a start from the icon
+            await launched.evaluate(() => (window as any).launch('https://localhost/web/?action=nothing'));
+            assert.equal(await launched.isVisible('#message-dialog'), false);
+            assert.equal(await getText(launched), text);
+            await close(launched);
+        });
+
+        test('the first launch of the installed app is not done twice', async () => {
+            const page = await openApp(`${server.url}?action=open`);
+            await page.context().addInitScript(() => {
+                const first = location.href;
+                // As the browser does: the launch is passed to the consumer at once
+                Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (callback: (params: { targetURL: string }) => void) => callback({ targetURL: first }) } });
+            });
+            await page.reload();
+            await page.goto(`${server.url}?action=open`);
+            await page.waitForSelector('#message-dialog[open]');
+            assert.equal(await page.textContent('#message-text'), 'Select the note to open.');
+            await page.click('#message-dialog button:first-child');
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            await page.waitForTimeout(200);
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            await close(page);
+        });
+
+        // Only Chromium can tell if the manifest is right and the app can be installed
+        test('the manifest has no errors and the app can be installed', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp();
+            await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+            const session = await page.context().newCDPSession(page);
+            const manifest = await session.send('Page.getAppManifest');
+            assert.deepEqual(manifest.errors, []);
+            assert.deepEqual(JSON.parse(manifest.data!).shortcuts.map((shortcut: { name: string }) => shortcut.name), ['New note', 'Open']);
+            assert.deepEqual((await session.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+            await close(page);
+        });
+
         /** The files of the next version: only the page is changed */
         function makeNextVersion(version: string) {
             const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<span class="tag">)[^<]*/, '$1new version');
