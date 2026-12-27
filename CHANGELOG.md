@@ -12,6 +12,7 @@
 * Clearing the clipboard some time after copying
 * Checking for new versions, only if you agree
 * The app can be installed, and its icon has the commands New note and Open
+* About shows the commit from which the app is built
 * The settings are in tabs, and Reset to Defaults returns all of them
 * The status bar is no longer covered by the keyboard in Brave on iPhone
 

@@ -1249,7 +1249,7 @@ export function testApp(engine: BrowserType): void {
                 };
             });
             const counts: number[] = [];
-            for (const width of [1980, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 641, 640, 393, 360, 1980]) {
+            for (const width of [1980, 1600, 1300, 1200, 1100, 1000, 900, 800, 700, 641, 640, 393, 360, 1980]) {
                 await page.setViewportSize({ width, height: 600 });
                 await page.waitForFunction((width) => innerWidth === width, width);
                 await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))); // the size is observed after the layout
@@ -1309,10 +1309,11 @@ export function testApp(engine: BrowserType): void {
         });
 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
+            const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
                 general: ['Theme', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading'],
                 security: ['Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.', 'Keep unsaved changes'],
-                about: [`Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
+                about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
                 const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 800 });
@@ -1705,7 +1706,7 @@ export function testApp(engine: BrowserType): void {
             const ownServer = await startServer(changes);
             ownServers.push(ownServer);
             const page = await openApp(ownServer.url);
-            let latest = JSON.stringify({ version: '0.0.1', changes: [], sha256: 'a'.repeat(64) });
+            let latest: string | null = JSON.stringify({ version: '0.0.1', changes: [], sha256: 'a'.repeat(64) });
             await mockFetch(page, () => latest);
             await waitForWorker(page);
             await page.reload();
@@ -1714,6 +1715,9 @@ export function testApp(engine: BrowserType): void {
             await page.click('#check-button');
             await waitForUpdateState(page, 'You have the latest version.');
             assert.equal(await page.isVisible('#install-button'), false);
+            latest = null;
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'You have the latest version of this copy. Unable to check the original website.');
 
             // Only a part of the new files is on the server yet
             const next = makeNextVersion('99.0.0');

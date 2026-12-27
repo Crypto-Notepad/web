@@ -1,4 +1,5 @@
 // Makes dist: the files for a website, and crypto-notepad.html, which has everything inside
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -6,6 +7,18 @@ import { build } from 'esbuild';
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 // New versions of the app are looked for here, only if the user agrees. Own copies can have an empty string to remove it
 const originalAddress = 'https://crypto-notepad.github.io/web/';
+
+/** The last commit that changed the app, so a commit that changes only the documentation is not a new version. Empty without git, for example in a ZIP file */
+function getCommit() {
+    const git = (...args) => execFileSync('git', [...args, '--', 'src', 'static', 'build.mjs', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'LICENSE'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try {
+        const commit = git('log', '-1', '--format=%H');
+        return commit && `(<a href="https://github.com/Crypto-Notepad/web/commit/${commit}" target="_blank" rel="noopener noreferrer">${commit.slice(0, 7)}</a>${git('status', '--porcelain') && ', changed'})`;
+    } catch {
+        return '';
+    }
+}
+
 const read = (name) => readFileSync(`src/${name}`, 'utf8');
 const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning', loader: { '.txt': 'text' } };
 
@@ -46,7 +59,8 @@ const values = {
     GeneratorDialog: read('generator.html').trimEnd(),
     // Browsers and password managers must not remember what is typed
     private: 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore',
-    version
+    version,
+    commit: getCommit()
 };
 
 const insert = (html, values) => html.replace(/\{\{(\w+)\}\}/g, (_, name) => {
