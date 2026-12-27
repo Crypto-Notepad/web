@@ -891,14 +891,14 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
-        test('the toolbar with the Find button fits at any width', async () => {
-            for (const width of [860, 861, 900, 1000]) {
+        test('the toolbar with all buttons fits at any width', async () => {
+            for (const width of [960, 961, 1000, 1200]) {
                 const page = await openApp(server.url, { viewport: { width, height: 400 } });
                 const toolbar = await page.evaluate(() => {
                     const buttons = [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent);
                     return { overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth, highest: Math.max(...buttons.map((button) => button.getBoundingClientRect().height)), find: buttons.some((button) => button.id === 'find-button') };
                 });
-                assert.deepEqual(toolbar, { overflow: false, highest: width > 860 ? 40 : 44, find: true }, `${width}`);
+                assert.deepEqual(toolbar, { overflow: false, highest: width > 960 ? 40 : 44, find: true }, `${width}`);
                 await close(page);
             }
         });
