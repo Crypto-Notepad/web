@@ -1,5 +1,8 @@
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
+import { explainDownload } from './download-info.ts';
+import { isReadOnly, refreshEditorCommands, startEditorCommands } from './editor-commands.ts';
+import { startEditorOptions } from './editor-options.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
@@ -104,9 +107,10 @@ function update(): void {
     buttons.saveAs.disabled ||= locked !== null;
     buttons.password.disabled ||= locked !== null || note.password === null;
     buttons.lock.disabled ||= locked !== null;
-    editor.readOnly = isBusy;
+    editor.readOnly = isBusy || isReadOnly();
     editor.hidden = locked !== null;
     lockPanel.form.hidden = locked === null;
+    refreshEditorCommands(isBusy, locked !== null);
     refreshFind();
 }
 
@@ -297,6 +301,9 @@ async function save(asNewFile = false): Promise<boolean> {
     }
     note = { name, handle, fileContent: encrypted, password, keyFile, savedText: text };
     setState(state);
+    if (state === 'Downloaded') {
+        await explainDownload();
+    }
     return true;
 }
 
@@ -443,7 +450,6 @@ function addEventListeners(): void {
     get('#settings-button').addEventListener('click', () => settingsDialog.showModal());
     get('.cancel', settingsDialog).addEventListener('click', () => settingsDialog.close());
     get('form', settingsDialog).addEventListener('submit', (event) => event.preventDefault());
-    get('#download-note').hidden = canSaveToSameFile;
     get('#single-file-link').hidden = IS_SINGLE_FILE;
 
     const viewport = window.visualViewport;
@@ -473,6 +479,8 @@ function start(): void {
     addEventListeners();
     startGenerator(() => !isBusy);
     startMoreMenu();
+    startEditorOptions();
+    startEditorCommands(() => editor, update);
     update();
     startInstall();
     startShortcuts({

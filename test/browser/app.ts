@@ -7,6 +7,7 @@ import { hashKeyFile, readSample, referenceDecrypt, referenceEncrypt, samplePass
 import { dist, startServer } from './server.ts';
 
 const password = 'Їжак 1';
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const text = 'First line\n\tПривіт 😀\nlast';
 
 function toFile(name: string, content: string | Buffer) {
@@ -49,6 +50,8 @@ export function testApp(engine: BrowserType): void {
             if (!isFirstStart) {
                 await context.addInitScript(() => { localStorage.getItem('crypto-notepad-check-updates') ?? localStorage.setItem('crypto-notepad-check-updates', 'no'); });
             }
+            // The message about downloaded notes is shown only after the first one, it is tested separately
+            await context.addInitScript(() => { localStorage.getItem('crypto-notepad-download-info') ?? localStorage.setItem('crypto-notepad-download-info', 'shown'); });
             const page = await context.newPage();
             page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !expectedWarnings.some((text) => message.text().startsWith(text))) problems.push(message.text()); });
             page.on('pageerror', (error) => problems.push(error.message));
@@ -608,6 +611,478 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        /** Commands of the More menu */
+        const useMenu = async (page: Page, id: string) => {
+            await page.click('#more-button');
+            await page.click(`#${id}`);
+        };
+        interface EditorOptions { font?: string; size?: number; wrap?: boolean; rtl?: boolean }
+        /** Changes the settings of the editor in the window of the settings */
+        async function setEditor(page: Page, options: EditorOptions) {
+            await page.click('#settings-button');
+            if (options.font) {
+                await page.selectOption('#editor-font', options.font);
+            }
+            if (options.size) {
+                await page.selectOption('#editor-size', String(options.size));
+            }
+            if (options.wrap !== undefined) {
+                await page.setChecked('#editor-wrap', options.wrap);
+            }
+            if (options.rtl !== undefined) {
+                await page.setChecked('#editor-rtl', options.rtl);
+            }
+            await page.click('#settings-dialog .cancel');
+        }
+        const systemFont = 'Segoe UI Variable Text, Segoe UI, system-ui, -apple-system, sans-serif';
+        const editorStyle = (page: Page) => page.evaluate(() => {
+            const style = getComputedStyle(document.querySelector('#editor')!);
+            const unquote = (family: string) => family.replaceAll('"', ''); // browsers write the names in different ways
+            const mirror = getComputedStyle(document.querySelector('#find-mirror') ?? document.querySelector('#editor')!);
+            const pick = (style: CSSStyleDeclaration) => [style.fontFamily, style.fontSize, style.whiteSpace, style.direction].join('|');
+            return { family: unquote(style.fontFamily), size: style.fontSize, whiteSpace: style.whiteSpace, direction: style.direction, mirror: pick(mirror) === pick(style) };
+        });
+        const getStored = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([name]) => name.startsWith('crypto-notepad-editor'))));
+        const isReadOnlyEditor = (page: Page) => page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.readOnly);
+
+        test('settings of the editor are used for every note, are remembered and can be reset', async () => {
+            const page = await openApp();
+            assert.deepEqual(await editorStyle(page), { family: systemFont, size: '16px', whiteSpace: 'pre-wrap', direction: 'ltr', mirror: true });
+            await page.click('#settings-button');
+            assert.equal(await page.isDisabled('#reset-editor'), true, 'there is nothing to reset');
+            await page.click('#settings-dialog .cancel');
+            // Text, selection, history and the mark of the changes stay
+            await page.click('#editor');
+            await page.keyboard.insertText('one two three'); // one step for Undo
+            await page.evaluate(() => {
+                const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                (window as any).firstEditor = editor;
+                editor.setSelectionRange(4, 7);
+            });
+            const sameEditor = () => page.evaluate(() => (window as any).firstEditor === document.querySelector('#editor'));
+            await setEditor(page, { font: 'mono', size: 24, wrap: false });
+            assert.equal(await getSelection(page), 'two@4');
+            assert.equal(await getText(page), 'one two three');
+            assert.equal(await isChanged(page), true);
+            assert.equal(await sameEditor(), true, 'the same element');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), '', 'the history is not lost');
+            await useMenu(page, 'redo-button');
+            assert.equal(await getText(page), 'one two three');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(4, 7));
+            await setEditor(page, { rtl: true });
+            const style = await editorStyle(page);
+            assert.match(style.family, /monospace$/);
+            assert.deepEqual([style.size, style.whiteSpace, style.direction], ['24px', 'pre', 'rtl']);
+            assert.equal(await getSelection(page), 'two@4');
+            assert.equal(await getText(page), 'one two three');
+            assert.equal(await isChanged(page), true);
+            assert.equal(await sameEditor(), true, 'the same element');
+            assert.deepEqual(await getStored(page), { 'crypto-notepad-editor-font': 'mono', 'crypto-notepad-editor-size': '24', 'crypto-notepad-editor-wrap': 'no', 'crypto-notepad-editor-right-to-left': 'yes' });
+            if (engine.name() === 'firefox') {
+                await page.fill('#editor', ''); // Firefox forgets the history of a field when its direction is changed
+            } else {
+                await useMenu(page, 'undo-button');
+                assert.equal(await getText(page), '', 'the history is not lost');
+            }
+            assert.equal(await isChanged(page), false);
+            // Another note has the same look
+            await page.click('#new-button');
+            await page.waitForFunction(() => document.querySelector('#editor') !== (window as any).firstEditor);
+            assert.deepEqual(await editorStyle(page), { ...style, mirror: true });
+            await openNote(page, 'opened');
+            assert.deepEqual(await editorStyle(page), { ...style, mirror: true });
+            await page.reload();
+            assert.deepEqual(await editorStyle(page), { ...style, mirror: true }, 'remembered');
+            // Reset
+            const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
+            await page.click('#settings-button');
+            assert.deepEqual(await values(), ['mono', '24', false, true]);
+            await page.click('#reset-editor');
+            assert.deepEqual(await values(), ['system', '16', true, false]);
+            assert.equal(await page.isDisabled('#reset-editor'), true);
+            assert.deepEqual(await editorStyle(page), { family: systemFont, size: '16px', whiteSpace: 'pre-wrap', direction: 'ltr', mirror: true });
+            assert.deepEqual(await getStored(page), {}, 'the standard values are not kept');
+            await close(page);
+        });
+
+        test('ignores wrong saved settings of the editor', async () => {
+            const page = await openApp();
+            await page.evaluate(() => {
+                localStorage.setItem('crypto-notepad-editor-size', '999');
+                localStorage.setItem('crypto-notepad-editor-font', 'Comic Sans');
+                localStorage.setItem('crypto-notepad-editor-wrap', 'x');
+            });
+            await page.reload();
+            assert.equal((await editorStyle(page)).size, '16px');
+            await page.click('#settings-button');
+            assert.deepEqual([await page.inputValue('#editor-font'), await page.inputValue('#editor-size'), await page.isChecked('#editor-wrap')], ['system', '16', true]);
+            await close(page);
+        });
+
+        /** Lines that are longer than the field, so the text can be scrolled to the side if it is not wrapped */
+        const longLines = Array.from({ length: 40 }, (_, i) => `Line ${i}: ${'lorem ipsum dolor sit amet, '.repeat(8)}${i % 10 === 0 ? `TOKEN${i}` : ''} and the end of line ${i} ${'x'.repeat(30)}`).join('\n');
+
+        for (const { name, viewport } of [{ name: 'a computer', viewport: { width: 1000, height: 600 } }, { name: 'a phone', viewport: { width: 360, height: 420 } }]) {
+            const cases: EditorOptions[] = [{ font: 'mono', size: 12 }, { size: 28 }, { font: 'serif', size: 20, wrap: false }, { font: 'mono', size: 32, wrap: false }, { size: 24, rtl: true }, { size: 20, wrap: false, rtl: true }];
+            for (const options of cases) {
+                test(`shows the found text with ${JSON.stringify(options)} on ${name}`, async () => {
+                    const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 500 });
+                    await setText(page, longLines);
+                    await setEditor(page, options);
+                    await page.keyboard.press('ControlOrMeta+f');
+                    for (const token of ['TOKEN30', 'TOKEN10', 'TOKEN0', 'TOKEN20']) {
+                        await page.fill('#find-input', token);
+                        await page.keyboard.press('Enter');
+                        const view = await page.evaluate((token) => {
+                            const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                            const box = editor.getBoundingClientRect();
+                            const style = getComputedStyle(editor);
+                            const context = document.createElement('canvas').getContext('2d')!;
+                            context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+                            const index = editor.value.indexOf(token);
+                            const lineStart = editor.value.lastIndexOf('\n', index) + 1;
+                            return {
+                                area: { left: box.left + editor.clientLeft, top: box.top + editor.clientTop, width: editor.clientWidth, height: editor.clientHeight },
+                                marks: [...document.querySelectorAll('#find-layer div div')].map((mark) => mark.getBoundingClientRect()),
+                                scroll: { left: editor.scrollLeft, top: editor.scrollTop }, canScrollSideways: editor.scrollWidth > editor.clientWidth,
+                                tokenWidth: context.measureText(token).width, prefixWidth: context.measureText(editor.value.slice(lineStart, index)).width,
+                                line: editor.value.slice(0, index).split('\n').length - 1, lineHeight: parseFloat(style.lineHeight), isLayerShown: !document.querySelector<HTMLElement>('#find-layer')!.hidden,
+                                padding: [parseFloat(style.paddingTop), parseFloat(style.paddingLeft)]
+                            };
+                        }, token);
+                        const { area, marks, scroll } = view;
+                        const label = `${token} ${JSON.stringify(scroll)}`;
+                        assert.equal(view.isLayerShown, true, label);
+                        assert.equal(marks.length, 1, label);
+                        assert.equal(view.canScrollSideways, options.wrap === false, label);
+                        const [mark] = marks;
+                        assert.ok(mark.left >= area.left - 1 && mark.right <= area.left + area.width + 1, `${label} is seen at the sides: ${mark.left}-${mark.right} in ${area.left}-${area.left + area.width}`);
+                        assert.ok(mark.top >= area.top - 1 && mark.bottom <= area.top + area.height + 1, `${label} is seen at the top and the bottom`);
+                        assert.ok(Math.abs(mark.width - view.tokenWidth) < Math.max(1.5, view.tokenWidth * 0.04), `${label} has the width of the text: ${mark.width} and ${view.tokenWidth}`); // a wrong size of the text gives a much bigger difference
+                        if (options.wrap === false) {
+                            // The place is calculated without the page: the lines are not wrapped
+                            const expectedMiddle = area.top + view.padding[0] + view.line * view.lineHeight - scroll.top + view.lineHeight / 2;
+                            assert.ok(Math.abs(mark.top + mark.height / 2 - expectedMiddle) < view.lineHeight * 0.3, `${label} is on its line: ${mark.top + mark.height / 2} and ${expectedMiddle}`);
+                            if (!options.rtl) {
+                                assert.ok(Math.abs(mark.left - (area.left + view.padding[1] + view.prefixWidth - scroll.left)) < 2, `${label} is at its place in the line`);
+                            }
+                        }
+                    }
+                    await close(page);
+                });
+            }
+        }
+
+        test('shows the found text again after a setting is changed', async () => {
+            const page = await openApp(server.url, { viewport: { width: 700, height: 500 } });
+            await setText(page, longLines);
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.fill('#find-input', 'TOKEN30');
+            await page.keyboard.press('Enter');
+            for (const options of [{ size: 32 }, { wrap: false }, { rtl: true }, { size: 12, font: 'mono', rtl: false }, { wrap: true }]) {
+                await setEditor(page, options);
+                const view = await page.evaluate(() => {
+                    const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                    const box = editor.getBoundingClientRect();
+                    return {
+                        box: { left: box.left + editor.clientLeft, right: box.left + editor.clientLeft + editor.clientWidth, top: box.top + editor.clientTop, bottom: box.top + editor.clientTop + editor.clientHeight },
+                        marks: [...document.querySelectorAll('#find-layer div div')].map((mark) => mark.getBoundingClientRect()), shown: !document.querySelector<HTMLElement>('#find-layer')!.hidden
+                    };
+                });
+                const label = JSON.stringify(options);
+                assert.equal(view.shown, true, label);
+                assert.equal(view.marks.length, 1, label);
+                const [mark] = view.marks;
+                assert.ok(mark.left >= view.box.left - 1 && mark.right <= view.box.right + 1 && mark.top >= view.box.top - 1 && mark.bottom <= view.box.bottom + 1, `${label}: ${JSON.stringify(mark)} in ${JSON.stringify(view.box)}`);
+                assert.equal(await getSelection(page), 'TOKEN30@' + longLines.indexOf('TOKEN30'));
+            }
+            await close(page);
+        });
+
+        test('Read-Only blocks changes of the text, but not saving and locking, and is not remembered', async () => {
+            const page = await openApp();
+            await openNote(page, 'one two one');
+            await useMenu(page, 'read-only-button');
+            assert.equal(await page.getAttribute('#read-only-button', 'aria-pressed'), 'true');
+            assert.equal(await page.isVisible('#read-only-tag'), true);
+            assert.equal(await isReadOnlyEditor(page), true);
+            await page.click('#editor');
+            await page.keyboard.type('abc');
+            await page.keyboard.press('Delete'); // not Backspace: WebKit of the tests goes to the previous page with it
+            await page.keyboard.press('Tab');
+            assert.equal(await getText(page), 'one two one');
+            await page.click('#more-button');
+            for (const id of ['undo-button', 'redo-button', 'date-button']) {
+                assert.equal(await page.isDisabled(`#${id}`), true, id);
+            }
+            assert.equal(await page.isDisabled('#read-only-button'), false);
+            await page.click('#more-button');
+            // Replacing is blocked, finding is not
+            await openReplace(page);
+            assert.equal(await isOpenPanel(page), false);
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.type('one');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'one@0');
+            assert.equal(await page.isDisabled('#replace-all-button'), true);
+            await page.keyboard.press('Escape');
+            // The state stays when other notes are opened
+            await page.click('#new-button');
+            assert.equal(await isReadOnlyEditor(page), true);
+            await openNote(page, 'second');
+            assert.equal(await isReadOnlyEditor(page), true);
+            // Saving and locking work
+            const saved = await download(page, () => page.click('#save-button'));
+            assert.equal(referenceDecrypt(saved.content, password, null), 'second');
+            await page.click('#lock-button');
+            await page.waitForSelector('#lock-panel');
+            await page.fill('#lock-panel [name=password]', password);
+            await page.keyboard.press('Enter');
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await isReadOnlyEditor(page), true, 'after unlocking');
+            assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((name) => /read|only/i.test(name))), [], 'it is the state of the window');
+            await useMenu(page, 'read-only-button');
+            assert.equal(await page.isVisible('#read-only-tag'), false);
+            await page.click('#editor');
+            await page.keyboard.type('!');
+            assert.equal(await getText(page), 'second!');
+            await useMenu(page, 'read-only-button');
+            await page.evaluate(() => { onbeforeunload = null; });
+            await page.reload();
+            assert.equal(await page.isVisible('#read-only-tag'), false, 'a new window is not read-only');
+            await close(page);
+        });
+
+        test('Read-Only does not allow Undo of a big replacement', async () => {
+            const page = await openApp();
+            const big = Array.from({ length: 3000 }, (_, i) => `line ${i} word\n`).join('');
+            await openNote(page, big);
+            await openReplace(page);
+            await page.keyboard.type('word');
+            await page.fill('#replace-input', 'слово');
+            await page.click('#replace-all-button');
+            assert.equal(await getStatus(page), 'Replaced: 3000');
+            await useMenu(page, 'read-only-button');
+            await page.click('#editor');
+            await page.keyboard.press('ControlOrMeta+z');
+            assert.equal((await getText(page)).startsWith('line 0 слово'), true);
+            await useMenu(page, 'read-only-button');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), big);
+            await close(page);
+        });
+
+        test('Undo and Redo buttons work with and without the focus in the text', async () => {
+            const page = await openApp();
+            await page.click('#editor');
+            await page.keyboard.insertText('hello');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), '');
+            assert.equal(await isChanged(page), false);
+            assert.equal(await getFocus(page), 'editor', 'the focus stays where it was');
+            await useMenu(page, 'redo-button');
+            assert.equal(await getText(page), 'hello');
+            assert.equal(await isChanged(page), true);
+            // Without the focus, as on a phone with the closed keyboard: the text is not left with the focus
+            await page.evaluate(() => { document.querySelector<HTMLTextAreaElement>('#editor')!.blur(); });
+            assert.notEqual(await getFocus(page), 'editor');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), '');
+            assert.notEqual(await getFocus(page), 'editor');
+            assert.equal(await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.inputMode), '', 'the keyboard is turned on again');
+            await useMenu(page, 'redo-button');
+            assert.equal(await getText(page), 'hello');
+            assert.notEqual(await getFocus(page), 'editor');
+            await close(page);
+        });
+
+        test('Undo and Redo buttons work with the replacements of the search', async () => {
+            const page = await openApp();
+            await openNote(page, 'one two one\ntwo one');
+            await openReplace(page);
+            await page.keyboard.type('one');
+            await page.fill('#replace-input', 'X');
+            await page.click('#replace-all-button');
+            assert.equal(await getText(page), 'X two X\ntwo X');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), 'one two one\ntwo one');
+            assert.equal(await isChanged(page), false);
+            await useMenu(page, 'redo-button');
+            assert.equal(await getText(page), 'X two X\ntwo X');
+            await page.evaluate(() => { onbeforeunload = null; });
+            await page.reload();
+            // A big text is replaced without the commands of the browser, and the buttons have to know about it
+            const big = Array.from({ length: 3000 }, (_, i) => `line ${i} word and more\n`).join('');
+            await openNote(page, big);
+            await openReplace(page);
+            await page.keyboard.type('word');
+            await page.fill('#replace-input', 'слово');
+            await page.click('#replace-all-button');
+            const expected = big.replaceAll('word', 'слово');
+            assert.equal(await getText(page), expected);
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), big);
+            assert.equal(await isChanged(page), false);
+            await useMenu(page, 'redo-button');
+            assert.equal(await getText(page), expected);
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), big);
+            await close(page);
+        });
+
+        test('Insert Date Time writes the date and the time of the Windows app in place of the selection', async () => {
+            const page = await openApp(server.url, { locale: 'en-US' });
+            await page.clock.setFixedTime(new Date(2026, 11, 27, 15, 4, 9));
+            await page.click('#editor');
+            await page.keyboard.insertText('ab cd ef');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(3, 5));
+            await useMenu(page, 'date-button');
+            assert.equal(await getText(page), 'ab 12/27/2026 3:04:09 PM ef');
+            assert.equal(await getSelection(page), '@' + 'ab 12/27/2026 3:04:09 PM'.length);
+            assert.equal(await getFocus(page), 'editor');
+            await useMenu(page, 'undo-button');
+            assert.doesNotMatch(await getText(page), /2026/); // WebKit joins the writing of the date to the text that was written just before
+            await page.evaluate(() => {
+                const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                editor.value = 'ab cd ef';
+                editor.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            // Without the focus
+            await page.evaluate(() => {
+                const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                editor.setSelectionRange(8, 8);
+                editor.blur();
+            });
+            await useMenu(page, 'date-button');
+            assert.equal(await getText(page), 'ab cd ef12/27/2026 3:04:09 PM');
+            assert.equal(await isChanged(page), true);
+            assert.notEqual(await getFocus(page), 'editor');
+            await close(page);
+        });
+
+        test('the commands of the text are in the More menu on wide and narrow screens', async () => {
+            for (const width of [360, 860, 861, 1200]) {
+                const page = await openApp(server.url, { viewport: { width, height: 500 } });
+                const toolbar = await page.evaluate(() => ({
+                    visible: [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent).map((button) => button.id.replace('-button', '')),
+                    overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth
+                }));
+                const inline = width > 860 ? ['new', 'open', 'save', 'save-as', 'password', 'generator', 'lock', 'find', 'more', 'settings'] : ['new', 'open', 'save', 'lock', 'find', 'more', 'settings'];
+                assert.deepEqual(toolbar, { visible: inline, overflow: false }, `${width}`);
+                await page.click('#more-button');
+                const menu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(innerWidth > 860 ? '#edit-menu button' : '#more-menu button')].filter((button) => button.offsetParent).map((button) => {
+                    const box = button.getBoundingClientRect();
+                    return [button.id.replace('-button', ''), box.left >= 0 && box.right <= innerWidth];
+                }));
+                const names = ['undo', 'redo', 'date', 'read-only'];
+                assert.deepEqual(menu, [...(width > 860 ? [] : ['save-as', 'password', 'generator']), ...names].map((name) => [name, true]), `${width}`);
+                await page.keyboard.press('Escape');
+                assert.equal(await page.isVisible('#undo-button'), false);
+                await close(page);
+            }
+        });
+
+        test('keeps iPhone from enlarging the page for small text, but not a page that is enlarged by the user', async () => {
+            const getViewport = (page: Page) => page.getAttribute('meta[name=viewport]', 'content');
+            const normal = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
+            const page = await openApp(server.url, { userAgent: iPhone, hasTouch: true, viewport: { width: 393, height: 700 } });
+            assert.equal(await getViewport(page), normal);
+            await page.click('#editor');
+            assert.equal(await getViewport(page), normal, 'the text is 16 px');
+            await setEditor(page, { size: 12 });
+            await page.click('#editor');
+            assert.equal(await getViewport(page), normal + ', maximum-scale=1');
+            await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+            assert.equal(await getViewport(page), normal);
+            await setEditor(page, { size: 14 });
+            await page.focus('#editor');
+            assert.equal(await getViewport(page), normal + ', maximum-scale=1');
+            await page.focus('#find-button');
+            assert.equal(await getViewport(page), normal);
+            await close(page);
+            const other = await openApp(server.url, { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36', hasTouch: true, viewport: { width: 393, height: 700 } });
+            await setEditor(other, { size: 12 });
+            await other.click('#editor');
+            assert.equal(await getViewport(other), normal, 'only iPhone does it');
+            await close(other);
+        });
+
+        test('the settings have only the controls and short lines in groups, and can be used on a small phone', async () => {
+            for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
+                const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 800 });
+                await page.click('#settings-button');
+                const texts = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#settings-dialog :is(h3, h2 > span, label > span, p, a, button)')]
+                    .filter((element) => element.offsetParent && !element.closest('[hidden]') && ![...element.children].some((child) => child.tagName === 'A')).map((element) => element.textContent!.trim()).filter(Boolean));
+                assert.deepEqual(texts, [
+                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading', 'Undo, Redo, Insert Date Time and Read-Only are in the More menu.', 'Reset to Defaults',
+                    'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
+                    'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Close'
+                ], `${viewport.width}`);
+                const layout = () => page.evaluate(() => {
+                    const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
+                    const close = document.querySelector('#settings-dialog form > .buttons:last-child button')!.getBoundingClientRect();
+                    const small = [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button')].filter((element) => element.offsetParent && (element.closest('label') ?? element).getBoundingClientRect().height < 36).map((element) => element.id);
+                    return { width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, closeShown: close.top >= 0 && close.bottom <= innerHeight, small };
+                });
+                const expected = { width: viewport.width, wider: 0, closeShown: true, small: [] };
+                assert.deepEqual(await layout(), expected, `${viewport.width}`);
+                await page.evaluate(() => { document.querySelector('#settings-dialog')!.scrollTop = 99999; });
+                assert.deepEqual(await layout(), expected, `${viewport.width} scrolled`);
+                await page.click('#settings-dialog .cancel');
+                assert.equal(await page.isVisible('#settings-dialog'), false);
+                await close(page);
+            }
+        });
+
+        test('the whole version is shown in the title, and the name of a long file is shortened before it', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
+            await open(page, referenceEncrypt('text', password, null), password, 'A very long name of the file, that does not fit in the title of a phone at all.cnp');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await useMenu(page, 'read-only-button');
+            const title = await page.evaluate(() => {
+                const tags = [...document.querySelectorAll<HTMLElement>('header .tag')];
+                const name = document.querySelector<HTMLElement>('#file-name')!;
+                return {
+                    tags: tags.map((tag) => tag.textContent), fits: tags.map((tag) => tag.scrollWidth <= tag.clientWidth && tag.getBoundingClientRect().right <= innerWidth && tag.getBoundingClientRect().height < 24),
+                    nameWidth: name.getBoundingClientRect().width, nameIsShortened: name.scrollWidth > name.clientWidth, width: document.documentElement.scrollWidth
+                };
+            });
+            assert.match(title.tags[0]!, /^v\d+\.\d+\.\d+(-[a-z0-9.]+)?$/);
+            assert.deepEqual([title.tags.slice(1), title.fits, title.nameIsShortened, title.width], [['Read-Only'], [true, true], true, 360]);
+            assert.ok(title.nameWidth > 60, `${title.nameWidth}`);
+            await close(page);
+        });
+
+        test('tells once that saved notes are downloaded as new files', async () => {
+            const page = await openApp();
+            await page.evaluate(() => localStorage.removeItem('crypto-notepad-download-info'));
+            await page.fill('#editor', 'text');
+            await page.click('#save-button');
+            await page.fill('#new-password-dialog [name=name]', 'note');
+            await page.fill('#new-password-dialog [name=password]', password);
+            await page.fill('#new-password-dialog [name=confirmation]', password);
+            await page.click('#new-password-dialog .primary');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /new file.*can't change files/s);
+            await page.click('#message-dialog button');
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            await page.fill('#editor', 'more text');
+            await page.click('#save-button');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded' && !document.querySelector('#changed-mark:not([hidden])'));
+            assert.equal(await page.isVisible('#message-dialog'), false, 'only once');
+            await page.reload();
+            await page.fill('#editor', 'again');
+            await page.click('#save-button');
+            await page.fill('#new-password-dialog [name=password]', password);
+            await page.fill('#new-password-dialog [name=confirmation]', password);
+            await page.click('#new-password-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            assert.equal(await page.isVisible('#message-dialog'), false, 'it is remembered');
+            await page.evaluate(() => { onbeforeunload = null; });
+            await close(page);
+        });
+
         test('leaves the place for the text on a phone with the keyboard', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 380 }, hasTouch: true, colorScheme: 'dark' });
             await setText(page, wrapped);
@@ -695,16 +1170,14 @@ export function testApp(engine: BrowserType): void {
             await page.waitForFunction(() => (window as any).asked === true);
             await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('#install-app-button')!.disabled === false);
             await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
-            assert.equal(await page.isVisible('#install-app-button'), false);
-            assert.match((await page.textContent('#install-text'))!, /installed/);
+            assert.equal(await page.isVisible('#install'), false, 'nothing to offer after the installation');
             await close(page);
 
             const canceled = await openApp();
             await sendInstallPrompt(canceled, 'dismissed');
             await canceled.click('#settings-button');
             await canceled.click('#install-app-button');
-            await canceled.waitForFunction(() => document.querySelector('#install-text')!.textContent!.includes('canceled'));
-            assert.equal(await canceled.isVisible('#install-app-button'), false);
+            await canceled.waitForFunction(() => document.querySelector<HTMLElement>('#install')!.hidden);
             await close(canceled);
 
             // The same page with its own window has nothing to install
@@ -719,7 +1192,7 @@ export function testApp(engine: BrowserType): void {
             const phone = await openApp(server.url, { userAgent: iPhone, viewport: { width: 360, height: 640 }, hasTouch: true });
             await phone.click('#settings-button');
             assert.equal(await phone.isVisible('#install-app-button'), false);
-            assert.match((await phone.textContent('#install-text'))!, /Share.*Add to Home Screen/);
+            assert.equal(await phone.textContent('#install-text'), 'Tap Share, then Add to Home Screen.');
             assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 360);
             await close(phone);
 
@@ -965,7 +1438,7 @@ export function testApp(engine: BrowserType): void {
             for (const answer of ['No', 'Escape', 'Yes']) {
                 const page = await openApp(new URL('crypto-notepad.html', dist).href, {}, false, true);
                 const website = await mockWebsite(page, () => JSON.stringify({ version: '99.0.0', changes: [], sha256: 'b'.repeat(64) }));
-                assert.match((await page.textContent('#message-text'))!, /^Check for new versions automatically\?.*ask crypto-notepad\.github\.io for/s);
+                assert.match((await page.textContent('#message-text'))!, /^Check for new versions once a day\?.*ask crypto-notepad\.github\.io for/s);
                 assert.equal(await page.evaluate(() => document.activeElement!.textContent), 'No');
                 await page.waitForTimeout(300);
                 assert.deepEqual(website, []);

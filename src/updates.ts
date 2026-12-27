@@ -94,7 +94,6 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
     checkbox.addEventListener('change', () => save('check-updates', checkbox.checked ? 'yes' : 'no'));
     checkButton.addEventListener('click', () => runCheck(false));
     const address = [...new Set([IS_SINGLE_FILE ? '' : location.host, ORIGINAL_ADDRESS && new URL(ORIGINAL_ADDRESS).host])].filter(Boolean).join(' and ');
-    get('#check-address').textContent = address;
     if (!address) {
         get('#updates').hidden = true;
         return;
@@ -126,7 +125,7 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
     // It is asked once, and nothing is requested before the answer
     const answer = load('check-updates');
     if (answer === null && save('check-updates', 'no')) {
-        const text = `Check for new versions automatically?\n\nOnce a day the app will ask ${address} for the number of the latest version. Nothing about you or your notes is sent. You can change it in the settings.`;
+        const text = `Check for new versions once a day?\n\nThe app will ask ${address} for the latest version number. Nothing about you is sent. You can change it in the settings.`;
         checkbox.checked = await ask(text, 'Yes', 'No') === 0;
         save('check-updates', checkbox.checked ? 'yes' : 'no');
     } else {

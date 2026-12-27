@@ -28,23 +28,26 @@ export function startInstall(): void {
     const buttons = get('#install-buttons');
     const show = (message: string, canInstall: boolean) => {
         text.textContent = message;
+        text.hidden = message === '';
         buttons.hidden = !canInstall;
         section.hidden = false;
     };
+    // After the installation, or if the browser can't do it, there is nothing to offer
+    const hide = () => { section.hidden = true; };
 
     if (isIos(device)) { // the browsers there can't show the question
-        show('To install the app, tap the Share button of the browser, then Add to Home Screen. It is the same website, saved on this device.', false);
+        show('Tap Share, then Add to Home Screen.', false);
         return;
     }
     let prompt: InstallPrompt | null = null;
     addEventListener('beforeinstallprompt', (event) => {
         event.preventDefault(); // no banner of the browser
         prompt = event;
-        show('Install the app to open it from an icon in its own window. It is the same website, saved on this device. The browser asks you to confirm.', true);
+        show('', true);
     });
     addEventListener('appinstalled', () => {
         prompt = null;
-        show('The app is installed. Open it from its icon.', false);
+        hide();
     });
     button.addEventListener('click', async () => {
         const choice = prompt;
@@ -56,10 +59,10 @@ export function startInstall(): void {
         try {
             await choice.prompt();
             if ((await choice.userChoice).outcome === 'dismissed') {
-                show('The installation was canceled. You can install the app later from the menu of the browser.', false);
+                hide(); // the browser doesn't ask twice
             }
         } catch {
-            show('The browser could not install the app. You can try the menu of the browser.', false);
+            hide();
         } finally {
             button.disabled = false;
         }
