@@ -3,9 +3,9 @@
 # Crypto Notepad Web
 
 [![build](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/Crypto-Notepad/web?include_prereleases)](https://github.com/Crypto-Notepad/web/releases)
-[![license](https://img.shields.io/github/license/Crypto-Notepad/web.svg?color=6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
-[![documentation](https://img.shields.io/badge/documentation-wiki-yellowgreen.svg?color=F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
+[![release](https://badgen.net/github/tag/Crypto-Notepad/web?label=release)](https://github.com/Crypto-Notepad/web/releases)
+[![license](https://badgen.net/badge/license/MIT/6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
+[![documentation](https://badgen.net/badge/documentation/wiki/F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
 
 [Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) in your browser, on any device. It opens and saves the same encrypted `.cnp` files as the Windows app.
 
