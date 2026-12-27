@@ -625,7 +625,64 @@ fieldset:disabled button {
     margin: 0 0 8px;
 }
 
-/* The settings are in groups with a title, and the Close button stays on the screen of a phone */
+.tabs {
+    display: flex;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--divider);
+}
+
+.tabs button {
+    flex: 1;
+    min-height: 40px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--soft);
+}
+
+.tabs button[aria-selected=true] {
+    border-color: var(--accent);
+    color: inherit;
+    font-weight: 600;
+}
+
+/* All tabs are in the same place, so the window has the height of the highest one and doesn't jump */
+.panels {
+    display: grid;
+}
+
+.panels > div {
+    grid-area: 1 / 1;
+    min-width: 0;
+    visibility: hidden;
+}
+
+.panels > .selected {
+    visibility: visible;
+}
+
+#update-dialog {
+    width: min(440px, calc(100% - 24px));
+    font-size: 14px;
+}
+
+#update-dialog :is(p, ul) {
+    margin: 0 0 12px;
+}
+
+#update-dialog h3 {
+    margin: 0 0 8px;
+}
+
+#update-dialog ul {
+    padding-left: 20px;
+}
+
+#update-dialog li {
+    margin-bottom: 6px;
+}
+
+/* The Close button stays on the screen of a phone */
 #settings-dialog .group {
     margin-top: 14px;
     padding-top: 2px;
@@ -651,15 +708,6 @@ fieldset:disabled button {
     padding: 10px 20px;
     border-top: 1px solid var(--divider);
     background: var(--window);
-}
-
-#settings-dialog ul {
-    margin: 0 0 12px;
-    padding-left: 20px;
-}
-
-#settings-dialog li {
-    margin-bottom: 5px;
 }
 
 .check {

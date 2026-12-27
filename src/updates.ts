@@ -48,6 +48,8 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
     const checkButton = get<HTMLButtonElement>('#check-button');
     const installButton = get<HTMLButtonElement>('#install-button');
     const state = get('#update-state');
+    const dialog = get<HTMLDialogElement>('#update-dialog');
+    const installError = get('.error', dialog);
 
     if (!IS_SINGLE_FILE && 'serviceWorker' in navigator) {
         const { serviceWorker } = navigator;
@@ -56,16 +58,18 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
             .catch(() => null); // the app works without it, but not offline
     }
 
-    const show = (update: Update | null) => {
-        state.textContent = update ? `Version ${update.version} is available.` : 'You have the latest version.';
-        get('#update-changes').replaceChildren(...(update?.changes ?? []).map((change) => {
+    const fillDialog = (update: Update) => {
+        get('#update-title').textContent = `Version ${update.version} is available`;
+        get('#update-news').hidden = update.changes.length === 0;
+        get('#update-changes').replaceChildren(...update.changes.map((change) => {
             const item = document.createElement('li');
             item.textContent = change;
             return item;
         }));
-        installButton.hidden = update?.way !== 'install';
-        get('#update-help').hidden = !update || update.way === 'install';
-        if (update && update.way !== 'install') {
+        installError.textContent = '';
+        installButton.hidden = update.way !== 'install';
+        get('#update-help').hidden = update.way === 'install';
+        if (update.way !== 'install') {
             const link = get<HTMLAnchorElement>('#update-link');
             const isFile = update.way === 'download';
             get('#update-advice').textContent = isFile ? 'Download the new HTML file and use it instead of this one.' : 'This is a copy of the app. Its owner can update it with the Sync fork button on GitHub.';
@@ -81,11 +85,16 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
         try {
             const update = await check();
             save('last-check', String(Date.now()));
-            show(update);
-            get('#update-text').textContent = `Version ${update?.version} is available.`;
+            state.textContent = update ? `Version ${update.version} is available.` : 'You have the latest version.';
+            get('#update-text').textContent = state.textContent;
             bar.hidden = !isAutomatic || !update;
+            if (update) {
+                fillDialog(update);
+                if (!isAutomatic) {
+                    dialog.showModal();
+                }
+            }
         } catch (error) {
-            show(null);
             state.textContent = isAutomatic ? '' : navigator.onLine ? `Unable to check: ${getErrorText(error)}` : 'Unable to check: there is no internet.';
         } finally {
             checkButton.disabled = false;
@@ -107,10 +116,11 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
 
     get('#details-button').addEventListener('click', () => {
         bar.hidden = true;
-        get<HTMLDialogElement>('#settings-dialog').showModal();
-        get('#updates').scrollIntoView();
+        dialog.showModal();
     });
     get('#close-update-bar').addEventListener('click', () => { bar.hidden = true; });
+    get('.cancel', dialog).addEventListener('click', () => dialog.close());
+    get('form', dialog).addEventListener('submit', (event) => event.preventDefault());
 
     installButton.addEventListener('click', async () => {
         if (hasChanges()) {
@@ -118,12 +128,14 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
             return;
         }
         installButton.disabled = true;
-        state.textContent = 'Downloading…';
+        installButton.textContent = 'Downloading…';
+        installError.textContent = '';
         try {
             await askWorker('install');
             location.reload();
         } catch (error) {
-            state.textContent = getErrorText(error);
+            installError.textContent = getErrorText(error);
+            installButton.textContent = 'Update';
             installButton.disabled = false;
         }
     });

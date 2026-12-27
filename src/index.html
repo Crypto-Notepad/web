@@ -213,83 +213,101 @@
         </form>
     </dialog>
 
+    <dialog id="update-dialog" aria-labelledby="update-title">
+        <form>
+            <h2 tabindex="-1" autofocus>{{Update}}<span id="update-title"></span></h2>
+            <p class="hint">Your version: {{version}}</p>
+            <div id="update-news">
+                <h3>What's new</h3>
+                <ul id="update-changes"></ul>
+            </div>
+            <p id="update-help" hidden><span id="update-advice"></span> <a id="update-link" target="_blank" rel="noopener noreferrer"></a><br><span id="update-checksum"></span></p>
+            <p class="error" role="alert"></p>
+            <div class="buttons">
+                <button type="button" class="cancel">Later</button>
+                <button type="button" id="install-button" class="primary">Update</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="settings-dialog" aria-labelledby="settings-title">
         <form>
             <h2 tabindex="-1" autofocus>{{Settings}}<span id="settings-title">Settings</span></h2>
-            <label class="field">
-                <span>Theme</span>
-                <select id="theme-select">
-                    <option value="system">Same as the device</option>
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                </select>
-            </label>
-            <section class="group" id="editor-settings">
-                <h3>Editor</h3>
-                <label class="field">
-                    <span>Font</span>
-                    <select id="editor-font"></select>
-                </label>
-                <label class="field">
-                    <span>Font size</span>
-                    <select id="editor-size"></select>
-                </label>
-                <label class="check"><input type="checkbox" id="editor-wrap"><span>Word Wrap</span></label>
-                <label class="check"><input type="checkbox" id="editor-rtl"><span>Right-to-Left Reading</span></label>
-            </section>
-            <section class="group" id="security-settings">
-                <h3>Security</h3>
-                <label class="field">
-                    <span>Auto lock</span>
-                    <select id="lock-idle"></select>
-                </label>
-                <label class="field">
-                    <span>Lock in the background</span>
-                    <select id="lock-hidden"></select>
-                </label>
-                <label class="check"><input type="checkbox" id="hide-text"><span>Hide text in the background</span></label>
-                <label class="field">
-                    <span>Clear the clipboard</span>
-                    <select id="clipboard-clear"></select>
-                </label>
-                <label class="check"><input type="checkbox" id="keep-changes"><span>Keep unsaved changes</span></label>
-                <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
-                <p class="hint">The clipboard is cleared only while the page is open.</p>
-            </section>
-            <section class="group" id="install" hidden>
-                <h3>Install</h3>
-                <p id="install-text" class="hint" hidden></p>
-                <div class="buttons" id="install-buttons" hidden>
-                    <button type="button" id="install-app-button">Install the app</button>
+            <div class="tabs" role="tablist" aria-labelledby="settings-title">
+                <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">General</button>
+                <button type="button" role="tab" id="security-tab" aria-controls="security-settings" aria-selected="false" tabindex="-1">Security</button>
+                <button type="button" role="tab" id="about-tab" aria-controls="about-settings" aria-selected="false" tabindex="-1">About</button>
+            </div>
+            <div class="panels">
+                <div role="tabpanel" id="general-settings" aria-labelledby="general-tab">
+                    <label class="field">
+                        <span>Theme</span>
+                        <select id="theme-select">
+                            <option value="system">Same as the device</option>
+                            <option value="light">Light</option>
+                            <option value="dark">Dark</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Font</span>
+                        <select id="editor-font"></select>
+                    </label>
+                    <label class="field">
+                        <span>Font size</span>
+                        <select id="editor-size"></select>
+                    </label>
+                    <label class="check"><input type="checkbox" id="editor-wrap"><span>Word Wrap</span></label>
+                    <label class="check"><input type="checkbox" id="editor-rtl"><span>Right-to-Left Reading</span></label>
                 </div>
-            </section>
-            <section class="group" id="updates">
-                <h3>Updates</h3>
-                <label class="check"><input type="checkbox" id="check-updates"><span>Check for new versions once a day</span></label>
-                <p class="hint">Only the version number is requested. Nothing about you is sent.</p>
-                <p id="update-state" role="status"></p>
-                <ul id="update-changes"></ul>
-                <p id="update-help" hidden><span id="update-advice"></span> <a id="update-link" target="_blank" rel="noopener noreferrer"></a><br><span id="update-checksum"></span></p>
-                <div class="buttons">
-                    <button type="button" id="check-button">Check now</button>
-                    <button type="button" id="install-button" class="primary" hidden>Update</button>
+                <div role="tabpanel" id="security-settings" aria-labelledby="security-tab">
+                    <label class="field">
+                        <span>Auto lock</span>
+                        <select id="lock-idle"></select>
+                    </label>
+                    <label class="field">
+                        <span>Lock in the background</span>
+                        <select id="lock-hidden"></select>
+                    </label>
+                    <label class="check"><input type="checkbox" id="hide-text"><span>Hide text in the background</span></label>
+                    <label class="field">
+                        <span>Clear the clipboard</span>
+                        <select id="clipboard-clear"></select>
+                    </label>
+                    <p class="hint">The clipboard is cleared only while the page is open.</p>
+                    <label class="check"><input type="checkbox" id="keep-changes"><span>Keep unsaved changes</span></label>
+                    <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
                 </div>
-            </section>
-            <section class="group">
-                <h3>About</h3>
-                <p>Crypto Notepad Web {{version}}</p>
-                <p class="links">
-                    <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
-                    <a href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
-                    <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
-                    <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
-                </p>
-            </section>
-            <section class="group">
-                <div class="buttons">
-                    <button type="button" id="reset-settings">Reset to Defaults</button>
+                <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
+                    <p>Crypto Notepad Web {{version}}</p>
+                    <p class="links">
+                        <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
+                        <a href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                        <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
+                        <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
+                    </p>
+                    <section class="group" id="updates">
+                        <h3>Updates</h3>
+                        <label class="check"><input type="checkbox" id="check-updates"><span>Check for new versions once a day</span></label>
+                        <p class="hint">Only the version number is requested. Nothing about you is sent.</p>
+                        <p id="update-state" role="status"></p>
+                        <div class="buttons">
+                            <button type="button" id="check-button">Check now</button>
+                        </div>
+                    </section>
+                    <section class="group" id="install" hidden>
+                        <h3>Install</h3>
+                        <p id="install-text" class="hint" hidden></p>
+                        <div class="buttons" id="install-buttons" hidden>
+                            <button type="button" id="install-app-button">Install the app</button>
+                        </div>
+                    </section>
+                    <section class="group">
+                        <div class="buttons">
+                            <button type="button" id="reset-settings">Reset to Defaults</button>
+                        </div>
+                    </section>
                 </div>
-            </section>
+            </div>
             <div class="buttons">
                 <button type="button" class="cancel primary">Close</button>
             </div>

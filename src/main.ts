@@ -12,6 +12,7 @@ import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
 import { startLockSettings } from './lock-settings.ts';
+import { startSettings } from './settings.ts';
 import { startSettingsReset } from './settings-reset.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
@@ -537,10 +538,6 @@ function addEventListeners(): void {
         }
     });
 
-    const settingsDialog = get<HTMLDialogElement>('#settings-dialog');
-    get('#settings-button').addEventListener('click', () => settingsDialog.showModal());
-    get('.cancel', settingsDialog).addEventListener('click', () => settingsDialog.close());
-    get('form', settingsDialog).addEventListener('submit', (event) => event.preventDefault());
     get('#single-file-link').hidden = IS_SINGLE_FILE;
 
     const viewport = window.visualViewport;
@@ -570,6 +567,7 @@ function start(): void {
     addEventListeners();
     startGenerator(() => !isBusy);
     startMoreMenu();
+    startSettings();
     startEditorOptions();
     startEditorCommands(() => editor, update);
     startLockSettings();

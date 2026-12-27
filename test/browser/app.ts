@@ -961,6 +961,7 @@ export function testApp(engine: BrowserType): void {
             const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
             await page.click('#settings-button');
             assert.deepEqual(await values(), ['mono', '24', false, true]);
+            await page.click('#about-tab');
             await page.click('#reset-settings');
             assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
             await page.click('#message-dialog button:not(.primary)'); // Cancel
@@ -1245,8 +1246,23 @@ export function testApp(engine: BrowserType): void {
                 }));
                 const names = ['undo', 'redo', 'date', 'read-only'];
                 assert.deepEqual(menu, [...(width > 960 ? [] : ['save-as', 'password', 'generator', 'export']), ...names].map((name) => [name, true]), `${width}`);
+                if (width > 960) {
+                    const [button, first] = await page.evaluate(() => ['#more-button', '#edit-menu'].map((selector) => document.querySelector(selector)!.getBoundingClientRect().left));
+                    assert.ok(Math.abs(button - first) < 180, `the menu must be next to its button: ${button} ${first}`);
+                }
                 await page.keyboard.press('Escape');
                 assert.equal(await page.isVisible('#undo-button'), false);
+                await close(page);
+            }
+            // Everything is in the toolbar if there is enough space
+            for (const width of [1400, 1980]) {
+                const page = await openApp(server.url, { viewport: { width, height: 700 } });
+                const buttons = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent).map((button) => ({ id: button.id.replace('-button', ''), top: button.offsetTop, right: button.getBoundingClientRect().right })));
+                assert.deepEqual(buttons.map(({ id }) => id), ['new', 'open', 'save', 'save-as', 'password', 'generator', 'export', 'undo', 'redo', 'date', 'read-only', 'lock', 'find', 'settings']);
+                assert.ok(buttons.every(({ top, right }, index) => top === buttons[0]!.top && right <= (buttons[index + 1]?.right ?? width)), JSON.stringify(buttons));
+                assert.equal(await page.evaluate(() => document.querySelector('#toolbar')!.scrollWidth), width);
+                await page.click('#read-only-button');
+                assert.equal(await page.getAttribute('#read-only-button', 'aria-pressed'), 'true');
                 await close(page);
             }
         });
@@ -1276,30 +1292,47 @@ export function testApp(engine: BrowserType): void {
             await close(other);
         });
 
-        test('the settings have only the controls and short lines in groups, and can be used on a small phone', async () => {
+        test('the settings are in tabs that fit the screen of a small phone', async () => {
+            const tabs = {
+                general: ['Theme', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading'],
+                security: ['Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.', 'Keep unsaved changes'],
+                about: [`Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now', 'Reset to Defaults']
+            };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
                 const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 800 });
                 await page.click('#settings-button');
-                const texts = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#settings-dialog :is(h3, h2 > span, label > span, p, a, button)')]
-                    .filter((element) => element.offsetParent && !element.closest('[hidden]') && ![...element.children].some((child) => child.tagName === 'A')).map((element) => element.textContent!.trim()).filter(Boolean));
-                assert.deepEqual(texts, [
-                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading',
-                    'Security', 'Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'Keep unsaved changes', 'The clipboard is cleared only while the page is open.',
-                    'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
-                    'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Reset to Defaults', 'Close'
-                ], `${viewport.width}`);
-                const layout = () => page.evaluate(() => {
-                    const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
-                    const close = document.querySelector('#settings-dialog form > .buttons:last-child button')!.getBoundingClientRect();
-                    const small = [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button')].filter((element) => element.offsetParent && (element.closest('label') ?? element).getBoundingClientRect().height < 36).map((element) => element.id);
-                    return { width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, closeShown: close.top >= 0 && close.bottom <= innerHeight, small };
-                });
-                const expected = { width: viewport.width, wider: 0, closeShown: true, small: [] };
-                assert.deepEqual(await layout(), expected, `${viewport.width}`);
-                await page.evaluate(() => { document.querySelector('#settings-dialog')!.scrollTop = 99999; });
-                assert.deepEqual(await layout(), expected, `${viewport.width} scrolled`);
+                const heights = new Set<number>();
+                for (const [name, texts] of Object.entries(tabs)) {
+                    await page.click(`#${name}-tab`);
+                    const state = await page.evaluate(() => {
+                        const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
+                        const isShown = (element: Element) => (element as HTMLElement).offsetParent !== null && getComputedStyle(element).visibility === 'visible';
+                        const close = dialog.querySelector('.cancel')!.getBoundingClientRect();
+                        return {
+                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
+                            selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.textContent),
+                            width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, scrolled: dialog.scrollHeight - dialog.clientHeight,
+                            closeShown: close.top >= 0 && close.bottom <= innerHeight,
+                            small: [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button')].filter((element) => isShown(element) && (element.closest('label') ?? element).getBoundingClientRect().height < 36).map((element) => element.id),
+                            height: dialog.offsetHeight
+                        };
+                    });
+                    heights.add(state.height);
+                    assert.deepEqual({ ...state, height: 0 }, { texts, selected: [name[0]!.toUpperCase() + name.slice(1)], width: viewport.width, wider: 0, scrolled: 0, closeShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
+                }
+                assert.equal(heights.size, 1, 'the window must not jump');
+
+                // The keyboard: one tab has the focus, and the arrow keys select the next one
+                await page.focus('#about-tab');
+                await page.keyboard.press('ArrowRight');
+                assert.equal(await page.evaluate(() => document.activeElement!.id), 'general-tab');
+                assert.equal(await page.isVisible('#theme-select'), true);
+                assert.equal(await page.isVisible('#reset-settings'), false);
+                await page.keyboard.press('ArrowLeft');
+                assert.equal(await page.evaluate(() => document.activeElement!.id), 'about-tab');
                 await page.click('#settings-dialog .cancel');
-                assert.equal(await page.isVisible('#settings-dialog'), false);
+                await page.click('#settings-button');
+                assert.equal(await page.isVisible('#theme-select'), true, 'the first tab is opened');
                 await close(page);
             }
         });
@@ -1434,6 +1467,7 @@ export function testApp(engine: BrowserType): void {
             const page = await openApp();
             assert.equal(await sendInstallPrompt(page, 'accepted'), true, 'no banner of the browser');
             await page.click('#settings-button');
+            await page.click('#about-tab');
             assert.equal(await page.isVisible('#install-app-button'), true);
             await page.click('#install-app-button');
             await page.waitForFunction(() => (window as any).asked === true);
@@ -1445,6 +1479,7 @@ export function testApp(engine: BrowserType): void {
             const canceled = await openApp();
             await sendInstallPrompt(canceled, 'dismissed');
             await canceled.click('#settings-button');
+            await canceled.click('#about-tab');
             await canceled.click('#install-app-button');
             await canceled.waitForFunction(() => document.querySelector<HTMLElement>('#install')!.hidden);
             await close(canceled);
@@ -1460,6 +1495,7 @@ export function testApp(engine: BrowserType): void {
 
             const phone = await openApp(server.url, { userAgent: iPhone, viewport: { width: 360, height: 640 }, hasTouch: true });
             await phone.click('#settings-button');
+            await phone.click('#about-tab');
             assert.equal(await phone.isVisible('#install-app-button'), false);
             assert.equal(await phone.textContent('#install-text'), 'Tap Share, then Add to Home Screen.');
             assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 360);
@@ -1609,7 +1645,12 @@ export function testApp(engine: BrowserType): void {
             return requests;
         }
         const waitForUpdateState = (page: Page, text: string) => page.waitForFunction((text) => document.querySelector('#update-state')!.textContent!.startsWith(text), text);
-        const waitForWorker = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+        const waitForWorker = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(({ active }) => new Promise<void>((resolve) => {
+            // A page that is opened during the activation is still loaded from the server
+            const check = () => { if (active!.state === 'activated') resolve(); };
+            active!.addEventListener('statechange', check);
+            check();
+        })));
 
         test('never looks for updates without the consent of the user', async () => {
             const changes = new Map<string, string>();
@@ -1652,6 +1693,7 @@ export function testApp(engine: BrowserType): void {
             await waitForWorker(page);
             await page.reload();
             await page.click('#settings-button');
+            await page.click('#about-tab');
             await page.click('#check-button');
             await waitForUpdateState(page, 'You have the latest version.');
             assert.equal(await page.isVisible('#install-button'), false);
@@ -1661,15 +1703,22 @@ export function testApp(engine: BrowserType): void {
             changes.set('version.json', next.info);
             await page.click('#check-button');
             await waitForUpdateState(page, 'Version 99.0.0 is available.');
+            assert.equal(await page.textContent('#update-title'), 'Version 99.0.0 is available');
+            assert.equal(await page.textContent('#update-dialog .hint'), `Your version: ${version}`);
             assert.equal(await page.textContent('#update-changes'), 'Something <b>new</b>');
+            assert.equal(await page.isVisible('#update-help'), false);
             await page.click('#install-button');
-            await waitForUpdateState(page, 'Unable to download');
+            await page.waitForFunction(() => document.querySelector('#update-dialog .error')!.textContent!.startsWith('Unable to download'));
+            assert.equal(await page.textContent('#install-button'), 'Update');
+            await page.click('#update-dialog .cancel');
+            assert.equal(await page.isVisible('#settings-dialog'), true, 'it returns to the settings');
             changes.set('index.html', next.page);
             await page.reload();
             assert.notEqual(await page.textContent('.tag'), 'new version', 'the old version must stay');
 
             // Now it is checked automatically
             await page.click('#settings-button');
+            await page.click('#about-tab');
             await page.check('#check-updates');
             await page.click('#settings-dialog .cancel');
             await page.evaluate(() => localStorage.setItem('crypto-notepad-last-check', String(Date.now() - 25 * 60 * 60 * 1000)));
@@ -1681,10 +1730,12 @@ export function testApp(engine: BrowserType): void {
             await page.click('#install-button');
             assert.match((await page.textContent('#message-text'))!, /Save the note/);
             await page.click('#message-dialog .primary');
-            await page.click('#settings-dialog .cancel');
+            await page.click('#update-dialog .cancel');
             assert.equal(await getText(page), text);
             await page.fill('#editor', '');
             await page.click('#settings-button');
+            await page.click('#about-tab');
+            await page.click('#check-button');
             await page.click('#install-button');
             await page.waitForFunction(() => document.querySelector('.tag')?.textContent === 'new version');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
@@ -1695,10 +1746,13 @@ export function testApp(engine: BrowserType): void {
             // The original app is newer than this copy
             latest = JSON.stringify({ version: '100.0.0', changes: [], sha256: 'a'.repeat(64) });
             await page.click('#settings-button');
+            await page.click('#about-tab');
             await page.click('#check-button');
             await waitForUpdateState(page, 'Version 100.0.0 is available.');
             assert.match((await page.textContent('#update-help'))!, /Sync fork/);
             assert.equal(await page.isVisible('#install-button'), false);
+            assert.equal(await page.isVisible('#update-news'), false);
+            await page.click('#update-dialog .cancel');
 
             ownServer.close();
             await page.click('#check-button');
@@ -1745,14 +1799,16 @@ export function testApp(engine: BrowserType): void {
             await page.click('#settings-button');
             await page.waitForTimeout(500);
             assert.deepEqual(website, []);
+            await page.click('#about-tab');
             await page.click('#check-button');
             await waitForUpdateState(page, 'Version 99.0.0 is available.');
             assert.deepEqual(website, [originalAddress]);
             assert.match((await page.textContent('#update-help'))!, /new HTML file.*SHA-256: b{64}/);
+            await page.click('#update-dialog .cancel');
             latest = '{"version":"<b>"}';
             await page.click('#check-button');
             await waitForUpdateState(page, 'Unable to check: The description of the latest version is damaged.');
-            assert.equal(await page.isVisible('#update-help'), false);
+            assert.equal(await page.isVisible('#update-dialog'), false);
             // Other addresses are blocked by the browser
             assert.equal(await page.evaluate(() => fetch('https://crypto-notepad.github.io/web/other.json').then(() => 'sent', () => 'blocked')), 'blocked');
             assert.deepEqual(website, [originalAddress, originalAddress]);
