@@ -192,6 +192,23 @@
                     <option value="dark">Dark</option>
                 </select>
             </label>
+            <section id="security-settings">
+                <h3>Security</h3>
+                <label class="field">
+                    <span>Lock when idle</span>
+                    <select id="lock-idle"></select>
+                </label>
+                <label class="field">
+                    <span>Lock in the background</span>
+                    <select id="lock-hidden"></select>
+                </label>
+                <label class="check"><input type="checkbox" id="hide-text"><span>Hide the text in the background</span></label>
+                <label class="field">
+                    <span>Clear the clipboard after</span>
+                    <select id="clipboard-clear"></select>
+                </label>
+                <p class="hint">The clipboard is cleared only while this page is open. In the background it waits until you return.</p>
+            </section>
             <section id="install" hidden>
                 <h3>Install</h3>
                 <p id="install-text" class="hint"></p>

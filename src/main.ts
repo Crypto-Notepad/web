@@ -1,9 +1,12 @@
+import { startAutoLock } from './auto-lock.ts';
+import { startClipboardClear } from './clipboard-clear.ts';
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
+import { startLockSettings } from './lock-settings.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
@@ -416,6 +419,18 @@ async function lock(): Promise<void> {
     lockPanel.input('password').focus();
 }
 
+/** Locks without any questions, an error is shown by the caller. The text can't change, because the editor is read-only */
+async function lockAutomatically(): Promise<void> {
+    isBusy = true;
+    update();
+    try {
+        await lock();
+    } finally {
+        isBusy = false;
+        update();
+    }
+}
+
 async function unlock(): Promise<void> {
     if (!locked || isBusy) {
         return;
@@ -523,6 +538,15 @@ function start(): void {
     addEventListeners();
     startGenerator(() => !isBusy);
     startMoreMenu();
+    startLockSettings();
+    startClipboardClear(setState);
+    startAutoLock({
+        getState: () => locked || note.password === null && editor.value === '' ? 'nothing' : note.password === null ? 'no-password' : 'ready',
+        isBusy: () => isBusy,
+        lock: lockAutomatically,
+        report: setState,
+        showError: (error) => showError('Unable to lock the note:', error)
+    });
     update();
     startInstall();
     startShortcuts({

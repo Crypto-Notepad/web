@@ -1,0 +1,72 @@
+import { loadClipboardSeconds } from './security-settings.ts';
+
+let report: (text: string) => void = () => undefined;
+let timer = 0;
+/** The text of the last copy is waiting for the clearing */
+let isWaiting = false;
+/** The time has passed, but the browser didn't allow the clearing, so it is tried again when the user returns or touches the page */
+let isLate = false;
+
+/**
+ * Clears the clipboard some seconds after something was copied from the app. A newer copy replaces the older one, so only the last one is cleared.
+ * The clipboard is never read, because the browser asks the user for it. It is also not known if something was copied in another app,
+ * so if the page was in the background, the clipboard is cleared when the user returns
+ */
+export function scheduleClipboardClear(): void {
+    clearTimeout(timer);
+    const seconds = loadClipboardSeconds();
+    isWaiting = seconds > 0;
+    isLate = false;
+    if (isWaiting) {
+        timer = window.setTimeout(() => {
+            isLate = true;
+            void clearNow();
+        }, seconds * 1000);
+    }
+}
+
+async function clearNow(): Promise<void> {
+    // Browsers allow it only for a page that is in front
+    if (!isWaiting || !isLate || document.hidden || !document.hasFocus()) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText('');
+    } catch {
+        return; // Firefox and Safari want a tap or a key, then it works
+    }
+    if (isLate) { // not copied again while it was working
+        isWaiting = isLate = false;
+        report('Clipboard cleared');
+    }
+}
+
+/** True if the user has really copied something, because browsers send the event also for nothing selected */
+function hasSelection(target: EventTarget | null): boolean {
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+        return target.selectionStart !== target.selectionEnd;
+    }
+    return getSelection()?.isCollapsed === false;
+}
+
+/** The report shows a short message in the status line */
+export function startClipboardClear(show: (text: string) => void): void {
+    report = show;
+    // The text of the note is copied with the keys or the menu of the browser, not by the app
+    const onCopy = (event: Event) => {
+        if (hasSelection(event.target)) {
+            scheduleClipboardClear();
+        }
+    };
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('cut', onCopy);
+    // A key together with Ctrl or Cmd can be a new copy, which must not be cleared
+    addEventListener('keydown', (event) => event.ctrlKey || event.metaKey || void clearNow(), { capture: true, passive: true });
+    for (const name of ['pointerup', 'touchend']) {
+        addEventListener(name, () => void clearNow(), { capture: true, passive: true });
+    }
+    for (const name of ['focus', 'pageshow']) {
+        addEventListener(name, () => void clearNow());
+    }
+    document.addEventListener('visibilitychange', () => void clearNow());
+}
