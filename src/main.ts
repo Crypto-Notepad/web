@@ -1,4 +1,6 @@
 import { startAutoLock } from './auto-lock.ts';
+import { offerRestore, type RestoredNote } from './draft-restore.ts';
+import { flushDraft, forgetDraft, startDrafts, syncDrafts } from './drafts.ts';
 import { startClipboardClear } from './clipboard-clear.ts';
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
@@ -123,6 +125,7 @@ function update(): void {
     lockPanel.form.hidden = locked === null;
     refreshEditorCommands(isBusy, locked !== null);
     refreshFind();
+    syncDrafts();
 }
 
 /** Only one command at a time, and the text can't be changed while it is working */
@@ -144,7 +147,11 @@ async function runCommand(errorTitle: string, command: () => Promise<unknown>): 
     }
 }
 
-function setNote(newNote: Note, text: string): void {
+/** The saved copy of unsaved changes is deleted, unless it is the same note that is unlocked again */
+function setNote(newNote: Note, text: string, isSameNote = false): void {
+    if (!isSameNote) {
+        forgetDraft();
+    }
     note = newNote;
     locked = null;
     lockPanel.clear();
@@ -250,6 +257,22 @@ async function exportText(): Promise<void> {
     if (result === 'downloaded' || result === 'shared') {
         setState('Exported to a text file');
     }
+}
+
+/** A note from a saved copy of unsaved changes. It is not connected to a file, so saving asks where to save it */
+async function restoreNote({ name, text, password, keyFile }: RestoredNote, adopt: () => Promise<boolean>): Promise<boolean> {
+    if (!await confirmClosing()) {
+        return false;
+    }
+    setNote({ ...createNote(), name, password, keyFile }, text, true); // the copy of the old note is deleted by adopt
+    note.savedText = null;
+    setState('Restored, save the note');
+    if (!await adopt()) {
+        await ask('This copy is open in another window. The text is restored here, and the copy stays there.', 'OK');
+    }
+    update();
+    editor.focus({ preventScroll: true });
+    return true;
 }
 
 async function decryptNote(content: string, password: string, keyFile: KeyFile | null): Promise<string> {
@@ -412,6 +435,7 @@ async function lock(): Promise<void> {
         return;
     }
     setState('Locking…');
+    await flushDraft(); // the copy must have the last text, because the text of a locked note is only in the memory
     const newLocked: LockedNote = {
         encrypted: await run('encrypt', editor.value, note.password, note.keyFile?.hash ?? null),
         isChanged: isChanged(),
@@ -451,7 +475,7 @@ async function unlock(): Promise<void> {
     const text = await lockPanel.submit(() => decryptNote(encrypted, password, note.keyFile));
     isBusy = false;
     if (text !== undefined) {
-        setNote({ ...note, password, savedText: null }, text);
+        setNote({ ...note, password, savedText: null }, text, true);
         if (isChanged) {
             note.savedText = null;
         }
@@ -559,6 +583,15 @@ function start(): void {
         showError: (error) => showError('Unable to lock the note:', error)
     });
     update();
+    void startDrafts({
+        isChanged,
+        getText: () => locked ? null : editor.value,
+        getName: () => note.name,
+        getPassword: () => locked ? null : note.password,
+        getKeyFile: () => note.keyFile,
+        report: setState,
+        saveNote: () => void runCommand('Unable to save the file:', () => save(false))
+    }).then(() => offerRestore(restoreNote));
     startInstall();
     startShortcuts({
         new: () => runCommand('Unable to create a note:', newNote),

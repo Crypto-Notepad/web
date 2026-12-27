@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CnpError, type CnpErrorCode, decrypt, encrypt, readHeader } from '../../src/cnp.ts';
+import { CnpError, type CnpErrorCode, decrypt, decryptSession, encrypt, encryptInSession, readHeader, startSession } from '../../src/cnp.ts';
 import { hashKeyFile, readSample, referenceDecrypt, referenceEncrypt, samplePassword, sampleText } from '../reference.ts';
 
 const password = 'correct horse Пароль 密码 🔑';
@@ -125,4 +125,48 @@ test('other files', async () => {
     for (const other of ['', 'text', 'Hello, this is a text file.', '{"a": 1}', 'cnp2:AAAA', 'CNP:AAAA']) {
         await fails(() => readHeader(other), 'not-cnp', other);
     }
+});
+
+test('copies of one session: the key is calculated once, every copy has a new initialization vector, and any file reader opens them', async () => {
+    const secret = hashKeyFile(Buffer.from([4, 5, 6]));
+    for (const keyFile of [null, secret]) {
+        const session = await startSession(password, keyFile);
+        assert.equal(session.keys.encryption.extractable, false, 'the keys can not be read');
+        assert.equal(session.keys.authentication.extractable, false);
+        const copies = [await encryptInSession(text, session), await encryptInSession(text, session), await encryptInSession('other', session), await encryptInSession('', session)];
+        const headers = await Promise.all(copies.map(readHeader));
+        assert.equal(new Set(headers.map(({ iv }) => Buffer.from(iv).toString('hex'))).size, copies.length, 'the initialization vector is never used twice');
+        assert.equal(new Set(headers.map(({ salt }) => Buffer.from(salt).toString('hex'))).size, 1, 'one salt, because one key');
+        assert.ok(headers.every((header) => header.memorySize === 65536 && header.iterations === 3 && header.parallelism === 4 && header.usesKeyFile === (keyFile !== null)));
+        assert.equal(await decrypt(copies[0]!, password, keyFile), text);
+        assert.equal(referenceDecrypt(copies[1]!, password, keyFile), text);
+        assert.equal(referenceDecrypt(copies[2]!, password, keyFile), 'other');
+        assert.equal(await decrypt(copies[3]!, password, keyFile), '');
+        await fails(() => decrypt(copies[0]!, 'wrong', keyFile), 'wrong-password');
+        // The same checks as for any file
+        const bytes = toBytes(copies[0]!);
+        bytes[70] ^= 1;
+        await fails(() => decrypt(`CNP2:${bytes.toString('base64')}`, password, keyFile), 'damaged');
+    }
+    // Another session has another salt
+    const [a, b] = await Promise.all([startSession(password, null), startSession(password, null)]);
+    assert.notDeepEqual((await readHeader(await encryptInSession('x', a))).salt, (await readHeader(await encryptInSession('x', b))).salt);
+    await assert.rejects(startSession('', null), /empty/);
+});
+
+test('files of one session are opened with one calculation of the key, and give the session for the next copies', async () => {
+    const session = await startSession(password, null);
+    const files = [await encryptInSession('{"name":"a"}', session), await encryptInSession(text, session)];
+    const opened = await decryptSession(files, password, null);
+    assert.deepEqual(opened.texts, ['{"name":"a"}', text]);
+    assert.deepEqual(opened.session.header.salt, session.header.salt);
+    assert.equal(await decrypt(await encryptInSession('next', opened.session), password, null), 'next');
+    await fails(() => decryptSession(files, 'wrong', null), 'wrong-password');
+    await fails(() => decryptSession(files, '', null), 'wrong-password');
+    // A file of another session or of the Windows app has another key
+    const other = await encrypt('other', password, null);
+    await fails(() => decryptSession([files[0]!, other], password, null), 'damaged');
+    const withKey = await encrypt('key', password, hashKeyFile(Buffer.from([1])));
+    await fails(() => decryptSession([withKey], password, null), 'key-file-needed');
+    await fails(() => decryptSession(['CNP2:AAAA'], password, null), 'damaged');
 });

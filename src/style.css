@@ -205,7 +205,8 @@ h1 {
     }
 }
 
-#update-bar {
+#update-bar,
+#password-bar {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -213,11 +214,13 @@ h1 {
     border-top: 1px solid var(--divider);
 }
 
-#update-text {
+#update-text,
+#password-text {
     flex: 1;
 }
 
-#update-bar #close-update-bar {
+#update-bar #close-update-bar,
+#password-bar #close-password-bar {
     min-width: 40px;
     padding: 0;
     border-color: transparent;
@@ -574,7 +577,8 @@ fieldset {
 }
 
 .buttons button,
-#update-bar button {
+#update-bar button,
+#password-bar button {
     min-width: 92px;
     min-height: 40px;
     padding: 6px 16px;
@@ -600,7 +604,8 @@ fieldset:disabled button {
 @media (hover: hover) {
     .field button:hover:enabled,
     .buttons button:not(.primary):hover:enabled,
-    #update-bar button:hover {
+    #update-bar button:hover,
+    #password-bar button:hover {
         background: var(--button-hover);
     }
 }

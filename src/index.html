@@ -49,6 +49,12 @@
         <button type="button" id="close-update-bar" aria-label="Close">✕</button>
     </div>
 
+    <div id="password-bar" hidden>
+        <span id="password-text">This note has no password, so it is lost if the page is closed.</span>
+        <button type="button" id="password-bar-save">Save</button>
+        <button type="button" id="close-password-bar" aria-label="Close">✕</button>
+    </div>
+
     <main>
         <form id="lock-panel" class="panel" autocomplete="off" hidden>
             <h2>{{LargeLock}}File locked</h2>
@@ -104,6 +110,25 @@
                 <div class="buttons">
                     <button type="button" class="cancel">Cancel</button>
                     <button class="primary">Open</button>
+                </div>
+            </fieldset>
+        </form>
+    </dialog>
+
+    <dialog id="restore-dialog" aria-labelledby="restore-title">
+        <form autocomplete="off">
+            <h2>{{LargeKey}}<span id="restore-title">Restore unsaved changes</span></h2>
+            <fieldset>
+                <div class="field">
+                    <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
+                    {{EyeButton}}
+                </div>
+                <div class="field key-file" data-placeholder="Key file">{{KeyFileField}}</div>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button type="button" class="cancel">Later</button>
+                    <button type="button" id="restore-delete">Delete</button>
+                    <button class="primary">Restore</button>
                 </div>
             </fieldset>
         </form>
@@ -227,6 +252,8 @@
                     <span>Clear the clipboard</span>
                     <select id="clipboard-clear"></select>
                 </label>
+                <label class="check"><input type="checkbox" id="keep-changes"><span>Keep unsaved changes</span></label>
+                <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
                 <p class="hint">The clipboard is cleared only while the page is open.</p>
             </section>
             <section class="group" id="install" hidden>
