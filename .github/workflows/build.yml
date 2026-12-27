@@ -10,6 +10,29 @@ permissions:
   contents: read
 
 jobs:
+  # Every browser has its own computer, so they don't slow down each other
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps ${{ matrix.name }}
+
+      - run: npm run build
+
+      - run: node --test test/browser/${{ matrix.name }}.test.ts
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -24,9 +47,7 @@ jobs:
 
       - run: npm test
 
-      - run: npx playwright install --with-deps
-
-      - run: npm run test:browsers
+      - run: npm run build
 
       - run: node release-notes.mjs > release-notes.md
         if: github.ref == 'refs/heads/main'
@@ -46,7 +67,7 @@ jobs:
   # main has only released versions, so a copy of the repository is published when its owner updates it
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write
