@@ -131,7 +131,7 @@ export function testApp(engine: BrowserType): void {
             assert.equal(await page.textContent('#new-password-dialog .error'), 'Passwords do not match.');
             await page.fill('#new-password-dialog [name=confirmation]', password);
             const saved = await download(page, () => page.click('#new-password-dialog .primary'));
-            assert.equal(saved.name, 'My note.cnp');
+            assert.match(saved.name, /^My[ _]note\.cnp$/); // WebKit on Linux replaces spaces
             assert.equal(referenceDecrypt(saved.content, password, null), text);
             assert.equal(await isChanged(page), false);
             // The password is not asked again
