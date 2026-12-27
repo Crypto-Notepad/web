@@ -51,7 +51,10 @@ export function testApp(engine: BrowserType): void {
                 await context.addInitScript(() => { localStorage.getItem('crypto-notepad-check-updates') ?? localStorage.setItem('crypto-notepad-check-updates', 'no'); });
             }
             // The message about downloaded notes is shown only after the first one, it is tested separately
-            await context.addInitScript(() => { localStorage.getItem('crypto-notepad-download-info') ?? localStorage.setItem('crypto-notepad-download-info', 'shown'); });
+            await context.addInitScript(() => {
+                localStorage.getItem('crypto-notepad-download-info') ?? localStorage.setItem('crypto-notepad-download-info', 'shown');
+                localStorage.getItem('crypto-notepad-password-tip') ?? localStorage.setItem('crypto-notepad-password-tip', 'shown');
+            });
             const page = await context.newPage();
             page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !expectedWarnings.some((text) => message.text().startsWith(text))) problems.push(message.text()); });
             page.on('pageerror', (error) => problems.push(error.message));
@@ -1281,7 +1284,7 @@ export function testApp(engine: BrowserType): void {
                     .filter((element) => element.offsetParent && !element.closest('[hidden]') && ![...element.children].some((child) => child.tagName === 'A')).map((element) => element.textContent!.trim()).filter(Boolean));
                 assert.deepEqual(texts, [
                     'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading',
-                    'Security', 'Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.',
+                    'Security', 'Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'Keep unsaved changes', 'The clipboard is cleared only while the page is open.',
                     'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
                     'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Reset to Defaults', 'Close'
                 ], `${viewport.width}`);

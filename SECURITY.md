@@ -10,6 +10,7 @@ Only the latest version gets fixes.
 
 * Someone who has your `.cnp` file, but not the password: the text can't be read, and changes made in the file are noticed.
 * Someone who uses the device while the note is locked. The note can be locked by the time, without activity or in the background, and the text is hidden in the list of open apps. The check uses the clock, so it also works after a phone was asleep, and the text is covered before it can be seen.
+* Someone who gets the storage of the browser: the copies of unsaved changes are files of the same format, made with the password and the key file of the note. Only their number, size and the time of the first copy can be seen, not the text and not the name of the note. A weak password protects them as little as a file.
 * Sending your data somewhere. The app connects to the internet only to check for a new version, and only with your consent. The content security policy of the page blocks all addresses except one file with the number of the latest version.
 
 ## What it can't protect from
@@ -20,6 +21,7 @@ Only the latest version gets fixes.
 * Someone who can change the website. Use the HTML file from the releases or your own copy to avoid it.
 * Locking that is not done: a note without a password can't be encrypted, so it is only hidden in the background. A browser can stop a page before it finishes locking, for example in the background of a phone.
 * Clearing the clipboard that is not done: browsers allow it only for an open page, and the clipboard is never read, so the app can't know if something else was copied. It is cleared when you return to the page.
+* Copies that stay: the copy of unsaved changes is kept until the note is saved or you delete it, also if the page is closed. A note without a password has no copy. Turn the setting off if you don't want any, it deletes the copies.
 * Traces in the memory: browsers don't let an app clear the memory with a password or text reliably.
 
 The file format is described in [docs/file-format.md](docs/file-format.md).

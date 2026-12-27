@@ -22,6 +22,8 @@ Numbers are little-endian.
 
 The salt and the initialization vector are random and new every time the file is saved.
 
+The web version also keeps copies of unsaved text in the storage of the browser, as files of this format. They are not files that are saved by the user: while one note is open, all its copies have the same salt, so the key is calculated once (Argon2id takes a second and 64 MB), and every copy has a new random initialization vector. The key and the authentication key are only `CryptoKey` objects that can't be read, they are cleared when the note is locked or replaced. A new vector for every message is what AES-CBC needs, and a key can be used for many messages.
+
 ## Keys
 
 1. `key` = Argon2id (version 1.3, 32 bytes) of the password in UTF-8 with the salt and the parameters of the file. If there is a key file, its SHA-512 is the secret value (`K` in RFC 9106). The password is used exactly as it is typed, without Unicode normalization.
