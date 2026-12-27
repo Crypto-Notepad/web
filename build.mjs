@@ -1,0 +1,101 @@
+// Makes dist: the files for a website, and crypto-notepad.html, which has everything inside
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
+
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const read = (name) => readFileSync(`src/${name}`, 'utf8');
+const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning' };
+
+async function bundle(entry, extra = {}) {
+    return (await build({ ...options, ...extra, entryPoints: [`src/${entry}`] })).outputFiles[0].text.trimEnd();
+}
+
+const workerSource = await bundle('crypto-worker.ts', { format: 'iife' });
+const bundleMain = (isSingleFile) => bundle('main.ts', {
+    define: { VERSION: JSON.stringify(version), IS_SINGLE_FILE: String(isSingleFile) },
+    plugins: [{
+        name: 'worker',
+        setup(api) {
+            api.onResolve({ filter: /^crypto-worker-source$/ }, () => ({ path: 'crypto-worker-source', namespace: 'worker' }));
+            api.onLoad({ filter: /.*/, namespace: 'worker' }, () => ({ contents: workerSource, loader: 'text' }));
+        }
+    }]
+});
+const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
+
+// The colors are the same as in the Fluent Color set of the Windows app
+const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber' };
+const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
+    const [name, size, ...path] = line.split(' ');
+    return [name, { size, path: path.join(' ') }];
+}));
+const icon = (name, classes = '') =>
+    `<svg class="${[colors[name], classes].filter(Boolean).join(' ')}" viewBox="0 0 ${outlines[name].size} ${outlines[name].size}" width="20" height="20" aria-hidden="true"><path d="${outlines[name].path}"/></svg>`;
+
+const values = {
+    ...Object.fromEntries(Object.keys(colors).map((name) => [name, icon(name)])),
+    LargeLock: icon('Lock'),
+    EyeButton: `<button type="button" class="eye" aria-label="Show the password" aria-pressed="false">${icon('Eye', 'shown')}${icon('EyeOff', 'hidden')}</button>`,
+    KeyFileField: '<input type="text" name="keyFile" readonly {{private}}>\n' +
+        '<button type="button" class="select-key-file" aria-label="Select a key file">…</button>\n' +
+        '<button type="button" class="clear-key-file" aria-label="Remove the key file" hidden>✕</button>',
+    // Browsers and password managers must not remember what is typed
+    private: 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore',
+    version
+};
+
+const insert = (html, values) => html.replace(/\{\{(\w+)\}\}/g, (_, name) => {
+    if (values[name] === undefined) {
+        throw new Error(`Unknown value ${name}`);
+    }
+    return values[name];
+});
+
+// The placeholder of the key file is set on its block, because the same field is used in different windows
+const page = insert(insert(read('index.html').replace(/\{\{(csp|icon|head|script|licenses)\}\}/g, '[[$1]]'), values), values)
+    .replace(/data-placeholder="([^"]+)">(\s*)<input/g, (_, text, space) => `>${space}<input placeholder="${text}" aria-label="${text}"`)
+    .replace(/\[\[(\w+)\]\]/g, '{{$1}}');
+
+const getChecksum = (content) => `sha256-${createHash('sha256').update(content).digest('base64')}`;
+const getHash = (text) => `'${getChecksum(text)}'`;
+// In the addresses, so after an update the browser doesn't mix new files with the old ones it remembers
+const getVersion = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
+// Nothing can be loaded from other websites or sent anywhere. WebAssembly is needed for Argon2id
+const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...parts }).map((part) => part.join(' ')).join('; ');
+
+rmSync('dist', { recursive: true, force: true });
+mkdirSync('dist');
+cpSync('static', 'dist', { recursive: true });
+
+// The licenses require their texts in every copy
+const licenses = [
+    ['Crypto Notepad', readFileSync('LICENSE', 'utf8')],
+    ['hash-wasm, https://github.com/Daninet/hash-wasm', readFileSync('node_modules/hash-wasm/LICENSE', 'utf8')],
+    ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')]
+].map(([name, text]) => `${name}\n\n${text.trim()}`).join('\n\n\n').replaceAll('--', '- -');
+
+const js = await bundleMain(false);
+writeFileSync('dist/main.js', js);
+writeFileSync('dist/style.css', css);
+writeFileSync('dist/index.html', insert(page, {
+    licenses,
+    csp: getPolicy({ 'script-src': "'self' 'wasm-unsafe-eval'", 'style-src': "'self'", 'img-src': "'self'", 'manifest-src': "'self'", 'worker-src': "'self' blob:" }),
+    icon: 'icon-192.png',
+    head: '<link rel="icon" href="icon-192.png">\n    <link rel="apple-touch-icon" href="apple-touch-icon.png">\n    <link rel="manifest" href="manifest.webmanifest">\n    <link rel="stylesheet" href="style.css?v=' + getVersion(css) + '">',
+    script: `<script type="module" src="main.js?v=${getVersion(js)}"></script>`
+}));
+
+const singleJs = await bundleMain(true);
+const iconData = `data:image/png;base64,${readFileSync('static/icon-192.png').toString('base64')}`;
+writeFileSync('dist/crypto-notepad.html', insert(page, {
+    licenses,
+    csp: getPolicy({ 'script-src': `${getHash(singleJs)} 'wasm-unsafe-eval'`, 'style-src': getHash(css), 'img-src': 'data:', 'worker-src': 'blob:' }),
+    icon: iconData,
+    head: `<link rel="icon" href="${iconData}">\n    <style>${css}</style>`,
+    script: `<script type="module">${singleJs}</script>`
+}));
+
+const paths = ['./', 'main.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const files = JSON.stringify(paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]), null, 4);
+writeFileSync('dist/service-worker.js', read('service-worker.js').replace('{{hash}}', getVersion(files)).replace('{{files}}', files));

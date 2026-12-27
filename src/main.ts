@@ -1,0 +1,460 @@
+import { run } from './crypto.ts';
+import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
+import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import type { KeyFile } from './key-file.ts';
+import { startUpdates } from './updates.ts';
+import { startTheme } from './theme.ts';
+
+const appName = 'Crypto Notepad';
+const maxFileSize = 50 * 1024 * 1024;
+
+interface Note {
+    name: string;
+    /** Null if the note can't be saved to the same file */
+    handle: FileSystemFileHandle | null;
+    /** The last known content of the file, to notice that another program has changed it */
+    fileContent: string | null;
+    /** Null for a new note and while the note is locked */
+    password: string | null;
+    keyFile: KeyFile | null;
+    /** Null if the text or the password has to be saved whatever the text is */
+    savedText: string | null;
+}
+
+interface LockedNote {
+    encrypted: string;
+    isChanged: boolean;
+    selection: [number, number];
+    scrollTop: number;
+}
+
+let note = createNote();
+let locked: LockedNote | null = null;
+let isBusy = false;
+let editor = createEditor('');
+
+const lockPanel = new PasswordForm(get<HTMLFormElement>('#lock-panel'));
+const buttons = {
+    new: get<HTMLButtonElement>('#new-button'),
+    open: get<HTMLButtonElement>('#open-button'),
+    save: get<HTMLButtonElement>('#save-button'),
+    saveAs: get<HTMLButtonElement>('#save-as-button'),
+    password: get<HTMLButtonElement>('#password-button'),
+    lock: get<HTMLButtonElement>('#lock-button')
+};
+
+function createNote(): Note {
+    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '' };
+}
+
+/** A new element for every note, because the old one remembers its text for Undo */
+function createEditor(text: string): HTMLTextAreaElement {
+    const element = document.createElement('textarea');
+    element.id = 'editor';
+    element.placeholder = 'Type a note or open a .cnp file';
+    element.setAttribute('aria-label', 'Text of the note');
+    // Browsers and extensions must not send the text to spelling services or keep it on the disk
+    element.spellcheck = false;
+    element.autocomplete = 'off';
+    element.setAttribute('autocorrect', 'off');
+    element.setAttribute('data-gramm', 'false');
+    element.setAttribute('data-lt-active', 'false');
+    element.value = text;
+    element.addEventListener('input', update);
+    element.addEventListener('keydown', (event) => {
+        if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !element.readOnly) {
+            event.preventDefault();
+            document.execCommand('insertText', false, '\t'); // unlike the other ways, it can be undone
+        }
+    });
+    document.querySelector('#editor')?.remove();
+    get('main').prepend(element);
+    return element;
+}
+
+function isChanged(): boolean {
+    return locked ? locked.isChanged : editor.value !== note.savedText;
+}
+
+function setState(text: string): void {
+    get('#state').textContent = text;
+}
+
+/** Shows the current state of the note */
+function update(): void {
+    const changed = isChanged();
+    get('#file-name').textContent = note.name;
+    get('#changed-mark').hidden = !changed;
+    document.title = `${changed ? '• ' : ''}${note.name} – ${appName}`;
+    get('#length').textContent = `Length: ${editor.value.length}`;
+    get('#lines').textContent = `Lines: ${editor.value.split('\n').length}`;
+    get('#length').hidden = get('#lines').hidden = locked !== null;
+    for (const button of Object.values(buttons)) {
+        button.disabled = isBusy;
+    }
+    buttons.save.disabled ||= locked !== null;
+    buttons.saveAs.disabled ||= locked !== null;
+    buttons.password.disabled ||= locked !== null || note.password === null;
+    buttons.lock.disabled ||= locked !== null;
+    editor.readOnly = isBusy;
+    editor.hidden = locked !== null;
+    lockPanel.form.hidden = locked === null;
+}
+
+/** Only one command at a time, and the text can't be changed while it is working */
+async function runCommand(errorTitle: string, command: () => Promise<unknown>): Promise<void> {
+    if (isBusy || document.querySelector('dialog[open]')) {
+        return;
+    }
+    isBusy = true;
+    setState('Ready');
+    update();
+    try {
+        await command();
+    } catch (error) {
+        setState('Ready');
+        await showError(errorTitle, error);
+    } finally {
+        isBusy = false;
+        update();
+    }
+}
+
+function setNote(newNote: Note, text: string): void {
+    note = newNote;
+    locked = null;
+    lockPanel.clear();
+    editor = createEditor(text);
+    // The editor can change line breaks
+    note.savedText = editor.value;
+    editor.setSelectionRange(0, 0);
+    editor.scrollTop = 0;
+}
+
+/** Returns false if the user wants to stay with the current note */
+async function confirmClosing(): Promise<boolean> {
+    if (!isChanged()) {
+        return true;
+    }
+    if (locked) {
+        return await ask(`"${note.name}" is locked and has changes that are not saved. They will be lost.`, 'Cancel', 'Continue') === 1;
+    }
+    const answer = await ask(`Do you want to save changes to "${note.name}"?`, 'Cancel', 'Don\'t save', 'Save');
+    return answer === 1 || answer === 2 && await save();
+}
+
+async function newNote(): Promise<void> {
+    if (await confirmClosing()) {
+        setNote(createNote(), '');
+        setState('Ready');
+        editor.focus();
+    }
+}
+
+async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void> {
+    const opened = await getFile();
+    if (!opened) {
+        return;
+    }
+    const { file, handle } = opened;
+    if (file.size > maxFileSize) {
+        throw new Error('The file is larger than 50 MB.');
+    }
+    const content = await file.text();
+    const usesKeyFile = await run('usesKeyFile', content);
+    if (!await confirmClosing()) {
+        return;
+    }
+    const result = await showForm('open-dialog', (form) => {
+        get('#open-title').textContent = file.name;
+        get('.key-file', form.form).hidden = !usesKeyFile;
+    }, async (form) => {
+        const password = form.input('password').value;
+        if (usesKeyFile && !form.keyFile) {
+            throw new Error('Select the key file of this note.');
+        }
+        return { text: await decryptNote(content, password, form.keyFile), password, keyFile: form.keyFile };
+    });
+    if (result) {
+        setNote({ name: file.name, handle, fileContent: content, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
+        setState('Ready');
+        editor.focus({ preventScroll: true });
+    }
+}
+
+async function decryptNote(content: string, password: string, keyFile: KeyFile | null): Promise<string> {
+    try {
+        return await run('decrypt', content, password, keyFile?.hash ?? null);
+    } catch (error) {
+        if (keyFile && error instanceof Error && 'code' in error && error.code === 'wrong-password') {
+            throw new Error('Invalid password or key file!');
+        }
+        throw error;
+    }
+}
+
+function askNewPassword(): Promise<{ name: string; password: string; keyFile: KeyFile | null } | null> {
+    return showForm('new-password-dialog', (form) => {
+        get('.name-field', form.form).hidden = canSaveToSameFile; // the browser asks for the name
+        form.input('name').value = note.name;
+    }, async (form) => {
+        const password = checkNewPassword(form);
+        return { name: canSaveToSameFile ? note.name : toFileName(form.input('name').value), password, keyFile: form.keyFile };
+    });
+}
+
+function checkNewPassword(form: PasswordForm): string {
+    const password = form.input('password').value;
+    if (password === '') {
+        throw new Error('Enter a password.');
+    }
+    if (form.input('confirmation').value === '') {
+        throw new Error('Enter the password again.');
+    }
+    if (form.input('confirmation').value !== password) {
+        throw new Error('Passwords do not match.');
+    }
+    return password;
+}
+
+/** Returns false if the note is not saved */
+async function save(asNewFile = false): Promise<boolean> {
+    let { name, handle, password, keyFile } = note;
+    if (password === null) {
+        const settings = await askNewPassword();
+        if (!settings) {
+            return false;
+        }
+        ({ name, password, keyFile } = settings);
+    } else if (asNewFile && !canSaveToSameFile) {
+        const newName = await askName();
+        if (newName === null) {
+            return false;
+        }
+        name = newName;
+    }
+    if (asNewFile) {
+        handle = null;
+    }
+    if (handle) {
+        await requestWriting(handle);
+        if (!await confirmReplacing(handle)) {
+            return false;
+        }
+    }
+
+    setState('Encrypting…');
+    const text = editor.value;
+    const encrypted = await run('encrypt', text, password, keyFile?.hash ?? null);
+    let state = 'Saved';
+    try {
+        if (canSaveToSameFile) {
+            // The place is selected after the encryption, because the browser clears an existing file at once
+            handle ??= await selectTarget(name);
+            if (!handle) {
+                setState('Not saved');
+                return false;
+            }
+            setState('Saving…');
+            await writeFile(handle, encrypted);
+            name = handle.name;
+        }
+    } catch (error) {
+        // The text must not be lost if the disk is full or not available
+        if (await ask(`Unable to save the file:\n${getErrorText(error)}\n\nDownload the encrypted note instead?`, 'Cancel', 'Download') !== 1) {
+            setState('Not saved');
+            return false;
+        }
+        handle = null;
+    }
+    if (!handle) {
+        let result = await download(name, encrypted);
+        if (result === 'click-needed' && await ask('The note is encrypted.', 'Cancel', 'Save the file') === 1) {
+            result = await download(name, encrypted);
+        }
+        if (result === 'canceled' || result === 'click-needed') {
+            setState('Not saved');
+            return false;
+        }
+        state = result === 'downloaded' ? 'Downloaded' : 'Saved';
+    }
+    note = { name, handle, fileContent: encrypted, password, keyFile, savedText: text };
+    setState(state);
+    return true;
+}
+
+function askName(): Promise<string | null> {
+    return showForm('name-dialog', (form) => { form.input('name').value = note.name; }, async (form) => toFileName(form.input('name').value));
+}
+
+async function selectTarget(name: string): Promise<FileSystemFileHandle | null> {
+    let target = await pickSaveTarget(name);
+    if (target === 'click-needed' && await ask('The note is encrypted.', 'Cancel', 'Select where to save it') === 1) {
+        target = await pickSaveTarget(name);
+    }
+    return typeof target === 'string' ? null : target;
+}
+
+/** The file could be changed in another program or on another device */
+async function confirmReplacing(handle: FileSystemFileHandle): Promise<boolean> {
+    let content: string;
+    try {
+        content = await (await handle.getFile()).text();
+    } catch (error) {
+        throw new Error(`${getErrorText(error)}\nIf the file was moved or deleted, use Save As.`);
+    }
+    return content === note.fileContent || await ask(`"${note.name}" was changed by another program after you opened it. Replace it with your text?`, 'Cancel', 'Replace') === 1;
+}
+
+async function changePassword(): Promise<void> {
+    const result = await showForm('change-password-dialog', (form) => { form.keyFile = note.keyFile; }, async (form) => {
+        if (form.input('old').value !== note.password) {
+            throw new Error('Invalid old password.');
+        }
+        const isOnlyKeyFile = form.input('password').value === '' && form.input('confirmation').value === '';
+        if (isOnlyKeyFile && form.keyFile === note.keyFile) {
+            throw new Error('Enter a new password or select another key file.');
+        }
+        const password = isOnlyKeyFile ? form.input('old').value : checkNewPassword(form);
+        if (password === note.password && form.keyFile === note.keyFile) {
+            throw new Error('New password is the same as old.');
+        }
+        return { password, keyFile: form.keyFile };
+    });
+    if (result) {
+        note = { ...note, ...result, savedText: null };
+        setState('Password changed, save the note');
+    }
+}
+
+async function lock(): Promise<void> {
+    if (note.password === null) {
+        await ask('Save the note with a password first, then it can be locked.', 'OK');
+        return;
+    }
+    setState('Locking…');
+    const newLocked: LockedNote = {
+        encrypted: await run('encrypt', editor.value, note.password, note.keyFile?.hash ?? null),
+        isChanged: isChanged(),
+        selection: [editor.selectionStart, editor.selectionEnd],
+        scrollTop: editor.scrollTop
+    };
+    locked = newLocked;
+    note = { ...note, password: null, savedText: null };
+    editor = createEditor('');
+    lockPanel.clear();
+    setState('Locked');
+    update();
+    lockPanel.input('password').focus();
+}
+
+async function unlock(): Promise<void> {
+    if (!locked || isBusy) {
+        return;
+    }
+    const { encrypted, isChanged, selection, scrollTop } = locked;
+    const password = lockPanel.input('password').value;
+    isBusy = true;
+    update();
+    const text = await lockPanel.submit(() => decryptNote(encrypted, password, note.keyFile));
+    isBusy = false;
+    if (text !== undefined) {
+        const { keyFile, fileContent, name, handle } = note;
+        setNote({ name, handle, fileContent, password, keyFile, savedText: null }, text);
+        if (isChanged) {
+            note.savedText = null;
+        }
+        setState('Ready');
+        update();
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(...selection);
+        editor.scrollTop = scrollTop;
+    }
+    update();
+}
+
+function addEventListeners(): void {
+    const save_ = (asNewFile: boolean) => runCommand('Unable to save the file:', () => save(asNewFile));
+    const open = () => runCommand('Unable to open the file:', () => openNote(pickFile));
+    buttons.new.addEventListener('click', () => runCommand('Unable to create a note:', newNote));
+    buttons.open.addEventListener('click', open);
+    buttons.save.addEventListener('click', () => save_(false));
+    buttons.saveAs.addEventListener('click', () => save_(true));
+    buttons.password.addEventListener('click', () => runCommand('Unable to change the password:', changePassword));
+    buttons.lock.addEventListener('click', () => runCommand('Unable to lock the note:', lock));
+    lockPanel.form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void unlock();
+    });
+
+    addEventListener('keydown', (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) {
+            return;
+        }
+        // With a non-Latin layout there is no letter, only the place of the key
+        const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace('Key', '').toLowerCase();
+        const command = { s: () => locked ? undefined : save_(event.shiftKey), o: event.shiftKey ? undefined : open }[letter];
+        if (command) {
+            event.preventDefault();
+            void command();
+        }
+    });
+
+    addEventListener('dragover', (event) => {
+        if (event.dataTransfer?.types.includes('Files')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = isBusy ? 'none' : 'copy';
+        }
+    });
+    addEventListener('drop', (event) => {
+        if (event.dataTransfer?.types.includes('Files')) {
+            event.preventDefault();
+            const file = getDroppedFile(event.dataTransfer); // the data is available only during the event
+            void runCommand('Unable to open the file:', () => openNote(() => file));
+        }
+    });
+
+    addEventListener('beforeunload', (event) => {
+        if (isChanged()) {
+            event.preventDefault();
+        }
+    });
+
+    const settingsDialog = get<HTMLDialogElement>('#settings-dialog');
+    get('#settings-button').addEventListener('click', () => settingsDialog.showModal());
+    get('.cancel', settingsDialog).addEventListener('click', () => settingsDialog.close());
+    get('form', settingsDialog).addEventListener('submit', (event) => event.preventDefault());
+    get('#download-note').hidden = canSaveToSameFile;
+    get('#single-file-link').hidden = IS_SINGLE_FILE;
+
+    // The on-screen keyboard of iPhone covers the page instead of resizing it
+    const viewport = window.visualViewport;
+    const resize = () => {
+        if (viewport!.scale < 1.01) { // not enlarged with two fingers
+            document.documentElement.style.setProperty('--height', `${viewport!.height}px`);
+            document.documentElement.style.setProperty('--top', `${viewport!.offsetTop}px`);
+        }
+    };
+    if (viewport && navigator.maxTouchPoints > 0) {
+        viewport.addEventListener('resize', resize);
+        viewport.addEventListener('scroll', resize);
+        resize();
+    }
+}
+
+function start(): void {
+    if (window.top !== window.self) {
+        document.body.textContent = `${appName} can't be used inside another page.`; // it could cover the buttons with something else
+        return;
+    }
+    if (!isSecureContext || !crypto.subtle || !window.HTMLDialogElement) {
+        document.body.textContent = isSecureContext ? `${appName} needs a newer browser.` : `${appName} works only through HTTPS.`;
+        return;
+    }
+    startTheme();
+    addEventListeners();
+    update();
+    startUpdates(isChanged);
+}
+
+start();

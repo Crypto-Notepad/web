@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="{{csp}}">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Crypto Notepad</title>
+    <meta name="description" content="Opens and saves encrypted Crypto Notepad files in the browser. Notes and passwords are never sent anywhere.">
+    <meta name="referrer" content="no-referrer">
+    <meta name="google" content="notranslate">
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+    <meta name="theme-color" content="#f0f0f0">
+    <meta name="apple-mobile-web-app-title" content="Crypto Notepad">
+    {{head}}
+</head>
+<body>
+    <header>
+        <img src="{{icon}}" width="24" height="24" alt="">
+        <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
+        <span class="tag">alpha</span>
+    </header>
+
+    <div id="toolbar" role="toolbar" aria-label="Commands">
+        <button type="button" id="new-button" title="New">{{New}}<span>New</span></button>
+        <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
+        <button type="button" id="save-button" title="Save (Ctrl+S)">{{Save}}<span>Save</span></button>
+        <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
+        <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
+        <button type="button" id="lock-button" title="Lock">{{Lock}}<span>Lock</span></button>
+        <button type="button" id="settings-button" title="Settings">{{Settings}}<span>Settings</span></button>
+    </div>
+
+    <div id="update-bar" hidden>
+        <span>A new version is available.</span>
+        <button type="button" id="update-button">Update</button>
+    </div>
+
+    <main>
+        <form id="lock-panel" class="panel" autocomplete="off" hidden>
+            <h2>{{LargeLock}}File locked</h2>
+            <fieldset>
+                <div class="field">
+                    <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
+                    {{EyeButton}}
+                </div>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button class="primary">Unlock</button>
+                </div>
+            </fieldset>
+        </form>
+    </main>
+
+    <footer role="status">
+        <strong id="state">Ready</strong>
+        <span id="length">Length: 0</span>
+        <span id="lines">Lines: 1</span>
+    </footer>
+
+    <dialog id="open-dialog" aria-labelledby="open-title">
+        <form autocomplete="off">
+            <h2>{{LargeKey}}<span id="open-title" class="name"></span></h2>
+            <fieldset>
+                <div class="field">
+                    <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
+                    {{EyeButton}}
+                </div>
+                <div class="field key-file" data-placeholder="Key file">{{KeyFileField}}</div>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button type="button" class="cancel">Cancel</button>
+                    <button class="primary">Open</button>
+                </div>
+            </fieldset>
+        </form>
+    </dialog>
+
+    <dialog id="new-password-dialog" aria-labelledby="new-password-title">
+        <form autocomplete="off">
+            <h2>{{LargeKey}}<span id="new-password-title">Set a password</span></h2>
+            <fieldset>
+                <label class="field name-field">
+                    <span>File name</span>
+                    <input type="text" name="name" maxlength="200" {{private}}>
+                </label>
+                <div class="field">
+                    <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
+                    {{EyeButton}}
+                </div>
+                <div class="field">
+                    <input type="password" name="confirmation" placeholder="Confirm password" aria-label="Confirm password" {{private}}>
+                </div>
+                <div class="field key-file" data-placeholder="Key file (optional)">{{KeyFileField}}</div>
+                <p class="hint">Save the password in a safe place, it can't be recovered.</p>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button type="button" class="cancel">Cancel</button>
+                    <button class="primary">Save</button>
+                </div>
+            </fieldset>
+        </form>
+    </dialog>
+
+    <dialog id="change-password-dialog" aria-labelledby="change-password-title">
+        <form autocomplete="off">
+            <h2>{{LargeKeys}}<span id="change-password-title">Change password</span></h2>
+            <fieldset>
+                <div class="field">
+                    <input type="password" name="old" placeholder="Old password" aria-label="Old password" {{private}}>
+                    {{EyeButton}}
+                </div>
+                <div class="field">
+                    <input type="password" name="password" placeholder="New password" aria-label="New password" {{private}}>
+                </div>
+                <div class="field">
+                    <input type="password" name="confirmation" placeholder="Confirm password" aria-label="Confirm password" {{private}}>
+                </div>
+                <div class="field key-file" data-placeholder="Key file (optional)">{{KeyFileField}}</div>
+                <p class="hint">Leave the new password empty to change only the key file. Save the note after that.</p>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button type="button" class="cancel">Cancel</button>
+                    <button class="primary">Accept</button>
+                </div>
+            </fieldset>
+        </form>
+    </dialog>
+
+    <dialog id="name-dialog" aria-labelledby="name-title">
+        <form autocomplete="off">
+            <h2><span id="name-title">Save as</span></h2>
+            <fieldset>
+                <label class="field">
+                    <span>File name</span>
+                    <input type="text" name="name" maxlength="200" {{private}}>
+                </label>
+                <p class="error" role="alert"></p>
+                <div class="buttons">
+                    <button type="button" class="cancel">Cancel</button>
+                    <button class="primary">Save</button>
+                </div>
+            </fieldset>
+        </form>
+    </dialog>
+
+    <dialog id="message-dialog" role="alertdialog" aria-labelledby="message-text">
+        <form>
+            <p id="message-text"></p>
+            <div class="buttons"></div>
+        </form>
+    </dialog>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+        <form>
+            <h2>{{Settings}}<span id="settings-title">Settings</span></h2>
+            <label class="field">
+                <span>Theme</span>
+                <select id="theme-select">
+                    <option value="system">Same as the device</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </label>
+            <h3>About</h3>
+            <p>Crypto Notepad for browsers, version {{version}}. This is an early version for testing: keep copies of important notes.</p>
+            <ul>
+                <li>Notes, passwords and key files never leave this device. The page is not allowed to connect to anything.</li>
+                <li>Files are the same as in Crypto Notepad for Windows 2.0.0 and later.</li>
+                <li id="download-note">This browser can't change files, so every saved note is downloaded as a new file.</li>
+                <li>Text that is not saved is lost when the page is closed. Phones can close a page by themselves when you switch to another app.</li>
+                <li>It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password.</li>
+            </ul>
+            <p class="links">
+                <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
+                <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
+            </p>
+            <div class="buttons">
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <noscript>Crypto Notepad needs JavaScript to encrypt notes on your device.</noscript>
+    {{script}}
+</body>
+</html>
+<!--
+{{licenses}}
+-->

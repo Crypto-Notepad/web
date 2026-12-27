@@ -1,0 +1,22 @@
+{
+  "name": "crypto-notepad-web",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "Web version of Crypto Notepad: opens and saves the same encrypted .cnp files",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "node --test test/unit/*.test.ts",
+    "test:browsers": "npm run build && node --test test/browser/*.test.ts"
+  },
+  "dependencies": {
+    "hash-wasm": "4.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}
