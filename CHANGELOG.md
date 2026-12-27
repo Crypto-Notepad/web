@@ -2,6 +2,8 @@
 
 ## 0.9.0-beta
 
+* Settings of the editor, as in the Windows app: font (system, sans serif, serif or monospaced, only fonts that every device has), text size, **Word Wrap**, **Right-to-Left Reading** and **Reset to Defaults**. They are remembered on the device and used for every note. **Undo**, **Redo**, **Insert Date Time** and **Read-Only** are in the **More** menu, so they are available on phones too. Read-Only belongs to the window, it is not remembered and doesn't stop saving and locking. Search follows the font, the size, word wrap and the direction of the text, and scrolls to the side when a line is not wrapped
+* The settings are shorter and in groups, and the title shows the whole version. A note about downloaded files is shown once after the first download, instead of the settings
 * Search and replace, as in the Windows app: **Ctrl+F** (**Cmd+F** on a Mac) and the **Find** button open the panel, **F3** and **Shift+F3** go to the next and the previous match, **Ctrl+H** (**Cmd+Option+F** on a Mac) adds replacing of one match or all, and it can be undone. It can match case and whole words in any alphabet, shows the number of matches, and the found text can be seen while the keyboard of a phone is open. What you type in the panel is never kept: it is cleared when the note is locked, closed or replaced
 * Password generator, with the same rules, limits and word list as in the Windows app. It is opened from the toolbar (**Ctrl+P**) and from the windows where a password is set, where **Use password** puts the chosen password into both fields. Its settings are remembered, the passwords never are
 * On screens up to 860 px wide the rare commands of the toolbar are in the **More** menu, so the buttons stay big enough for a finger

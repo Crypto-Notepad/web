@@ -1022,7 +1022,7 @@ export function testApp(engine: BrowserType): void {
                 const texts = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#settings-dialog :is(h3, h2 > span, label > span, p, a, button)')]
                     .filter((element) => element.offsetParent && !element.closest('[hidden]') && ![...element.children].some((child) => child.tagName === 'A')).map((element) => element.textContent!.trim()).filter(Boolean));
                 assert.deepEqual(texts, [
-                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading', 'Undo, Redo, Insert Date Time and Read-Only are in the More menu.', 'Reset to Defaults',
+                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading', 'Undo, Redo, Insert Date Time and Read‑Only are in the More menu.', 'Reset to Defaults',
                     'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
                     'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Close'
                 ], `${viewport.width}`);

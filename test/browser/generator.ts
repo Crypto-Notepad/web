@@ -36,6 +36,7 @@ export function testGenerator(engine: BrowserType): void {
                 if (!localStorage.getItem('crypto-notepad-check-updates')) {
                     localStorage.setItem('crypto-notepad-check-updates', 'no');
                 }
+                localStorage.setItem('crypto-notepad-download-info', 'shown');
                 const copied: string[] = [];
                 Object.assign(window, { copied });
                 Object.defineProperty(navigator, 'clipboard', {
@@ -324,7 +325,7 @@ export function testGenerator(engine: BrowserType): void {
 
         test('works on a computer', async () => {
             const page = await openApp({ viewport: { width: 1280, height: 720 } });
-            assert.equal(await page.isVisible('#more-button'), false);
+            assert.equal(await page.isVisible('#more-button'), true, 'it has the commands of the text');
             for (const button of ['new', 'open', 'save', 'save-as', 'password', 'generator', 'lock', 'find', 'settings']) {
                 assert.equal(await page.isVisible(`#${button}-button`), true, button);
             }
@@ -357,7 +358,7 @@ export function testGenerator(engine: BrowserType): void {
                 assert.equal(await page.isVisible('#more-menu'), false);
                 assert.equal(await page.getAttribute('#more-button', 'aria-expanded'), 'false');
                 await page.click('#more-button');
-                await page.click('#editor');
+                await page.click('#editor', { position: { x: 10, y: 200 } }); // the menu is at the right
                 assert.equal(await page.isVisible('#more-menu'), false);
                 await page.click('#more-button');
                 await page.click('#generator-button');
