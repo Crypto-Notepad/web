@@ -6,7 +6,8 @@ import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
 import { startShortcuts } from './shortcuts.ts';
 import { startTheme } from './theme.ts';
-import { getDevice, trackViewport } from './viewport.ts';
+import { getDevice } from './device.ts';
+import { trackViewport } from './viewport.ts';
 
 const appName = 'Crypto Notepad';
 const maxFileSize = 50 * 1024 * 1024;

@@ -21,7 +21,7 @@
 * Optional key file in addition to the password
 * Locking of the opened note
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
-* Works offline and can be installed from the browser
+* Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * Light and dark themes, computers and phones
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).

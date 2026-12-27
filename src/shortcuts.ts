@@ -18,9 +18,9 @@ export function getAction(address: string): ShortcutAction | null {
 }
 
 /**
- * Where the browser supports it (`launch_handler` in the manifest), a shortcut is passed to the window that is already open,
- * so the handlers have to ask before they replace a note that is not saved. Otherwise the shortcut opens the page with the address,
- * and nothing is lost: the page is new, or the browser asks before leaving a page with changes.
+ * The page is opened with the address of a shortcut, and nothing is lost: it is new, or the browser asks before leaving a page with changes.
+ * Where the browser supports it (`launch_handler` in the manifest), a shortcut is passed to a window that is already open instead,
+ * so the handlers have to ask before they replace a note that is not saved.
  */
 export function startShortcuts(handlers: Record<ShortcutAction, () => void>): void {
     const run = (address: string) => {
@@ -29,13 +29,20 @@ export function startShortcuts(handlers: Record<ShortcutAction, () => void>): vo
             handlers[action]();
         }
     };
-    const address = location.href;
+    let launched: string | undefined = location.href;
     if (new URLSearchParams(location.search).has('action')) {
         history.replaceState(null, '', location.pathname + location.hash); // a reload must not repeat the command
-    }
-    if (window.launchQueue) {
-        window.launchQueue.setConsumer((params) => params.targetURL && run(params.targetURL));
     } else {
-        run(address);
+        launched = undefined;
     }
+    if (launched) {
+        run(launched);
+    }
+    // The first launch of the installed app is also passed here, but it is already done. A tab never gets any
+    window.launchQueue?.setConsumer(({ targetURL }) => {
+        if (targetURL && targetURL !== launched) {
+            run(targetURL);
+        }
+        launched = undefined;
+    });
 }

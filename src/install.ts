@@ -25,9 +25,10 @@ export function startInstall(): void {
     const section = get('#install');
     const text = get('#install-text');
     const button = get<HTMLButtonElement>('#install-app-button');
+    const buttons = get('#install-buttons');
     const show = (message: string, canInstall: boolean) => {
         text.textContent = message;
-        button.hidden = !canInstall;
+        buttons.hidden = !canInstall;
         section.hidden = false;
     };
 

@@ -1,17 +1,10 @@
+import { type Device, isIos } from './device.ts';
+
 /** Space that iPhone browsers other than Safari cover above the keyboard with the strip with the address, in CSS pixels */
 export const stripHeight = 16;
 
 /** The smallest change of the height that can be only the keyboard: the bars of Safari are lower */
 const keyboardHeight = 150;
-
-export interface Device {
-    userAgent: string;
-    platform: string;
-    maxTouchPoints: number;
-    /** Opened from the Home Screen or as an installed app */
-    isInstalled: boolean;
-    hasBraveApi: boolean;
-}
 
 export interface ViewportLike {
     width: number;
@@ -31,22 +24,10 @@ export interface ViewportLike {
  * The last sign is for a browser that hides itself: it makes the web view smaller for the keyboard (`hostResized`), Safari never does it.
  */
 export function hasStrip(device: Device, hostResized: boolean): boolean {
-    const isIos = /iPhone|iPad|iPod/.test(device.userAgent) || (device.platform === 'MacIntel' && device.maxTouchPoints > 1);
-    if (!isIos || device.isInstalled) {
+    if (!isIos(device) || device.isInstalled) {
         return false;
     }
     return /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|YaBrowser|Brave/.test(device.userAgent) || device.hasBraveApi || hostResized;
-}
-
-export function getDevice(): Device {
-    const isInstalled = navigator.standalone === true || ['standalone', 'fullscreen', 'minimal-ui'].some((mode) => matchMedia(`(display-mode: ${mode})`).matches);
-    return {
-        userAgent: navigator.userAgent,
-        platform: navigator.platform,
-        maxTouchPoints: navigator.maxTouchPoints,
-        isInstalled,
-        hasBraveApi: 'brave' in navigator
-    };
 }
 
 /**
