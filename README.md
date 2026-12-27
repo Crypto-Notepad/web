@@ -2,6 +2,8 @@
 
 Web version of [Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) for macOS, Linux and phones. It opens and saves the same encrypted `.cnp` files as the Windows app.
 
+**[Open Crypto Notepad Web](https://crypto-notepad.github.io/web/)**
+
 **This is an alpha version. Keep copies of important notes.**
 
 * Notes, passwords and key files are never sent anywhere: everything is encrypted in the browser, and the page is not allowed to connect to anything.
