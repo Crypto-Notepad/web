@@ -1,17 +1,12 @@
 /*
- * More: the menu of the toolbar.
- * The rare commands (Save As, Password, Generator) are in it on narrow screens, and on wide ones they are in the toolbar as other buttons.
- * The commands of the text (#edit-menu) are the end of the same menu. If only they don't fit, they are the menu, and on wide screens all commands are in the toolbar
+ * More: the menu of the toolbar with the commands that don't fit.
+ * more-menu.ts moves the buttons between the toolbar and the menu
  */
 #toolbar {
     position: relative;
 }
 
 #more-menu {
-    display: contents;
-}
-
-#edit-menu {
     position: absolute;
     top: calc(100% - 2px);
     left: var(--menu-left, auto); /* under the button */
@@ -26,11 +21,12 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
 }
 
-#more-menu.open #edit-menu {
+#more-menu.open {
     display: flex;
 }
 
-#toolbar #edit-menu button {
+#toolbar #more-menu button {
+    position: relative;
     flex: none;
     justify-content: flex-start;
     gap: 12px;
@@ -38,88 +34,34 @@
 }
 
 /* The names are shown, unlike on the toolbar of a phone */
-#toolbar #edit-menu span {
+#toolbar #more-menu span {
     position: static;
     width: auto;
     height: auto;
     clip-path: none;
 }
 
-/* A mark of the commands that are turned on */
-#toolbar button[aria-pressed="true"]::after {
+/* The commands of the text are separated from the commands of the file */
+#more-menu #undo-button:not(:first-child) {
+    margin-top: 9px;
+}
+
+#more-menu #undo-button:not(:first-child)::before {
+    position: absolute;
+    top: -5px;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--divider);
+    content: "";
+}
+
+/* The commands that are turned on */
+#toolbar > button[aria-pressed="true"] {
+    background: var(--button-hover);
+}
+
+#more-menu button[aria-pressed="true"]::after {
     margin-left: auto;
     content: "✓";
-}
-
-@media (max-width: 960px) {
-    #more-menu {
-        position: absolute;
-        top: calc(100% - 2px);
-        right: 6px;
-        z-index: 5;
-        display: none;
-        flex-direction: column;
-        min-width: 220px;
-        padding: 4px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--window);
-        box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
-    }
-
-    #more-menu.open {
-        display: flex;
-    }
-
-    #toolbar #more-menu button {
-        flex: none;
-        justify-content: flex-start;
-        gap: 12px;
-        padding: 0 12px;
-    }
-
-    /* The names are shown, unlike on the toolbar */
-    #toolbar #more-menu span {
-        position: static;
-        width: auto;
-        height: auto;
-        clip-path: none;
-    }
-
-    #edit-menu {
-        position: static;
-        display: flex;
-        width: auto;
-        margin-top: 4px;
-        padding: 4px 0 0;
-        border: 0;
-        border-top: 1px solid var(--divider);
-        border-radius: 0;
-        background: none;
-        box-shadow: none;
-    }
-}
-
-@media (min-width: 1400px) {
-    #edit-menu,
-    #more-menu.open #edit-menu {
-        display: contents;
-    }
-
-    #toolbar #edit-menu button {
-        gap: 7px;
-        padding: 0 10px;
-    }
-
-    #toolbar button[aria-pressed="true"] {
-        background: var(--button-hover);
-    }
-
-    #toolbar button[aria-pressed="true"]::after {
-        content: none;
-    }
-
-    #toolbar #more-button {
-        display: none;
-    }
 }

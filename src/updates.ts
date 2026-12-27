@@ -20,12 +20,16 @@ function askWorker(command: 'check' | 'install'): Promise<any> {
     }));
 }
 
+/** This copy of the app is up to date, but it is unknown if the original one is newer */
+class OriginalError extends Error {}
+
 /**
  * The only place where the app uses the internet by itself.
  * It must be called only after the user pressed the button or turned on the setting
  */
 async function check(): Promise<Update | null> {
-    if (!IS_SINGLE_FILE && await worker) {
+    const isCopyChecked = !IS_SINGLE_FILE && await worker !== null;
+    if (isCopyChecked) {
         const latest = await askWorker('check');
         if (!latest.isInstalled) {
             return { ...parseVersionInfo(latest), way: 'install' };
@@ -34,11 +38,16 @@ async function check(): Promise<Update | null> {
     if (!ORIGINAL_ADDRESS || location.href.startsWith(ORIGINAL_ADDRESS)) {
         return null;
     }
-    const response = await fetch(`${ORIGINAL_ADDRESS}version.json`, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!response.ok) {
-        throw new Error(`The website answered with the error ${response.status}.`);
+    let info: VersionInfo;
+    try {
+        const response = await fetch(`${ORIGINAL_ADDRESS}version.json`, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!response.ok) {
+            throw new Error(`The website answered with the error ${response.status}.`);
+        }
+        info = parseVersionInfo(await response.json());
+    } catch (error) {
+        throw isCopyChecked ? new OriginalError() : error;
     }
-    const info = parseVersionInfo(await response.json());
     return isNewer(info.version, VERSION) ? { ...info, way: IS_SINGLE_FILE ? 'download' : 'sync' } : null;
 }
 
@@ -95,7 +104,7 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
                 }
             }
         } catch (error) {
-            state.textContent = isAutomatic ? '' : navigator.onLine ? `Unable to check: ${getErrorText(error)}` : 'Unable to check: there is no internet.';
+            state.textContent = isAutomatic ? '' : error instanceof OriginalError ? 'You have the latest version of this copy. Unable to check the original website.' : navigator.onLine ? `Unable to check: ${getErrorText(error)}` : 'Unable to check: there is no internet.';
         } finally {
             checkButton.disabled = false;
         }
