@@ -1,0 +1,22 @@
+# Security
+
+## Reporting a problem
+
+Please don't create a public issue. [Report it privately](https://github.com/Crypto-Notepad/web/security/advisories/new), and describe how to reproduce the problem. Never send real notes, passwords or key files.
+
+Only the latest version gets fixes.
+
+## What the app protects from
+
+* Someone who has your `.cnp` file, but not the password: the text can't be read, and changes made in the file are noticed.
+* Someone who uses the device while the note is locked.
+* Sending your data somewhere: the content security policy of the page doesn't let it connect to anything.
+
+## What it can't protect from
+
+* Malware and malicious browser extensions while a note is open.
+* Weak passwords. Argon2id makes guessing slow, but not impossible.
+* Someone who can change the website. Use the HTML file from the releases or your own copy to avoid it.
+* Traces in the memory: browsers don't let an app clear the memory with a password or text reliably.
+
+The file format is described in [docs/file-format.md](docs/file-format.md).

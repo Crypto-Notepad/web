@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0-alpha.1 (2026-12-27)
+
+The first version for testing. It opens and saves the same encrypted `.cnp` files as Crypto Notepad for Windows 2.0.0 and later.
+
+* Create, open, save and lock notes, with a password and an optional key file
+* Changing the password and the key file
+* Saving to the same file in Chrome and Edge on computers, with a warning if another program has changed the file. In other browsers saved notes are downloaded
+* Light and dark themes, for computers and phones
+* Works offline, can be installed from the browser
+* One HTML file with the whole app, that can be opened from the disk
