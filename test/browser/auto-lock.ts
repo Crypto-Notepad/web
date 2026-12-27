@@ -320,6 +320,7 @@ export function testAutoLock(engine: BrowserType): void {
         test('the settings are remembered', async () => {
             const page = await openApp();
             await page.click('#settings-button');
+            await page.click('#security-tab');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '300');
             await page.selectOption('#clipboard-clear', '30');
@@ -346,10 +347,12 @@ export function testAutoLock(engine: BrowserType): void {
             await page.fill('#editor', secret);
             await page.click('#settings-button');
             await page.selectOption('#theme-select', 'dark');
+            await page.click('#security-tab');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '60');
             await page.selectOption('#clipboard-clear', '30');
             await page.uncheck('#hide-text');
+            await page.click('#about-tab');
             await page.check('#check-updates');
             await page.evaluate(() => localStorage.setItem('crypto-notepad-generator', '{"length":40}'));
             await page.click('#reset-settings');

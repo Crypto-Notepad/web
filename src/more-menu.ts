@@ -9,6 +9,7 @@ export function startMoreMenu(): void {
     const button = get('#more-button');
     const menu = get('#more-menu');
     const setOpen = (isOpen: boolean) => {
+        menu.style.setProperty('--menu-left', `${Math.min(button.offsetLeft, toolbar.clientWidth - 226)}px`); // the menu is 220 px wide
         menu.classList.toggle('open', isOpen);
         button.setAttribute('aria-expanded', String(isOpen));
     };

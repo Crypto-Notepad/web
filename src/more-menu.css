@@ -1,7 +1,7 @@
 /*
  * More: the menu of the toolbar.
  * The rare commands (Save As, Password, Generator) are in it on narrow screens, and on wide ones they are in the toolbar as other buttons.
- * The commands of the text (#edit-menu) are always in it: on wide screens it is the menu, on narrow ones it is the end of the same menu
+ * The commands of the text (#edit-menu) are the end of the same menu. If only they don't fit, they are the menu, and on wide screens all commands are in the toolbar
  */
 #toolbar {
     position: relative;
@@ -14,11 +14,11 @@
 #edit-menu {
     position: absolute;
     top: calc(100% - 2px);
-    right: 6px;
+    left: var(--menu-left, auto); /* under the button */
     z-index: 5;
     display: none;
     flex-direction: column;
-    min-width: 220px;
+    width: 220px;
     padding: 4px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -89,7 +89,7 @@
     #edit-menu {
         position: static;
         display: flex;
-        min-width: 0;
+        width: auto;
         margin-top: 4px;
         padding: 4px 0 0;
         border: 0;
@@ -97,5 +97,29 @@
         border-radius: 0;
         background: none;
         box-shadow: none;
+    }
+}
+
+@media (min-width: 1400px) {
+    #edit-menu,
+    #more-menu.open #edit-menu {
+        display: contents;
+    }
+
+    #toolbar #edit-menu button {
+        gap: 7px;
+        padding: 0 10px;
+    }
+
+    #toolbar button[aria-pressed="true"] {
+        background: var(--button-hover);
+    }
+
+    #toolbar button[aria-pressed="true"]::after {
+        content: none;
+    }
+
+    #toolbar #more-button {
+        display: none;
     }
 }
