@@ -27,6 +27,7 @@
         <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
         <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
         <button type="button" id="lock-button" title="Lock">{{Lock}}<span>Lock</span></button>
+        <button type="button" id="find-button" title="Find (Ctrl+F)">{{Find}}<span>Find</span></button>
         <button type="button" id="settings-button" title="Settings">{{Settings}}<span>Settings</span></button>
     </div>
 
@@ -51,6 +52,26 @@
             </fieldset>
         </form>
     </main>
+
+    <div id="find-panel" role="search" aria-label="Find and replace" hidden>
+        <div class="find-row">
+            <button type="button" id="replace-toggle" class="find-toggle" title="Replace (Ctrl+H)" aria-label="Replace" aria-expanded="false">▸</button>
+            <input type="text" id="find-input" placeholder="Find" aria-label="Find" enterkeyhint="search" {{private}}>
+            <button type="button" id="find-previous" title="Find previous (Shift+F3)" aria-label="Find previous">Prev</button>
+            <button type="button" id="find-next" title="Find next (F3)" aria-label="Find next">Next</button>
+            <button type="button" id="find-close" title="Close (Esc)" aria-label="Close">✕</button>
+        </div>
+        <div class="find-row" id="replace-row" hidden>
+            <input type="text" id="replace-input" placeholder="Replace with" aria-label="Replace with" enterkeyhint="done" {{private}}>
+            <button type="button" id="replace-button">Replace</button>
+            <button type="button" id="replace-all-button">Replace All</button>
+        </div>
+        <div class="find-row find-options">
+            <label class="check"><input type="checkbox" id="find-case"><span>Case sensitive</span></label>
+            <label class="check"><input type="checkbox" id="find-word"><span>Whole word</span></label>
+            <span id="find-status" role="status"></span>
+        </div>
+    </div>
 
     <footer role="status">
         <strong id="state">Ready</strong>

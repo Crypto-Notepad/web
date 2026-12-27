@@ -1,6 +1,7 @@
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import { closeFind, refreshFind, startFind } from './find.ts';
 import type { KeyFile } from './key-file.ts';
 import { startUpdates } from './updates.ts';
 import { startTheme } from './theme.ts';
@@ -99,6 +100,7 @@ function update(): void {
     editor.readOnly = isBusy;
     editor.hidden = locked !== null;
     lockPanel.form.hidden = locked === null;
+    refreshFind();
 }
 
 /** Only one command at a time, and the text can't be changed while it is working */
@@ -124,6 +126,7 @@ function setNote(newNote: Note, text: string): void {
     note = newNote;
     locked = null;
     lockPanel.clear();
+    closeFind();
     editor = createEditor(text);
     // The editor can change line breaks
     note.savedText = editor.value;
@@ -341,6 +344,7 @@ async function lock(): Promise<void> {
     };
     locked = newLocked;
     note = { ...note, password: null, savedText: null };
+    closeFind();
     editor = createEditor('');
     lockPanel.clear();
     setState('Locked');
@@ -387,6 +391,7 @@ function addEventListeners(): void {
         void unlock();
     });
 
+    startFind(() => editor);
     addEventListener('keydown', (event) => {
         if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) {
             return;
