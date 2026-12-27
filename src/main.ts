@@ -6,6 +6,7 @@ import type { KeyFile } from './key-file.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startTheme } from './theme.ts';
+import { getDevice, trackViewport } from './viewport.ts';
 
 const appName = 'Crypto Notepad';
 const maxFileSize = 50 * 1024 * 1024;
@@ -430,18 +431,17 @@ function addEventListeners(): void {
     get('#download-note').hidden = canSaveToSameFile;
     get('#single-file-link').hidden = IS_SINGLE_FILE;
 
-    // The on-screen keyboard of iPhone covers the page instead of resizing it
     const viewport = window.visualViewport;
-    const resize = () => {
-        if (viewport!.scale < 1.01) { // not enlarged with two fingers
-            document.documentElement.style.setProperty('--height', `${viewport!.height}px`);
-            document.documentElement.style.setProperty('--top', `${viewport!.offsetTop}px`);
-        }
-    };
     if (viewport && navigator.maxTouchPoints > 0) {
-        viewport.addEventListener('resize', resize);
-        viewport.addEventListener('scroll', resize);
-        resize();
+        const update = trackViewport(viewport, () => innerHeight, getDevice(), (height, top) => {
+            document.documentElement.style.setProperty('--height', `${height}px`);
+            document.documentElement.style.setProperty('--top', `${top}px`);
+        });
+        viewport.addEventListener('resize', update);
+        viewport.addEventListener('scroll', update);
+        addEventListener('focusin', update);
+        addEventListener('focusout', update);
+        update();
     }
 }
 
