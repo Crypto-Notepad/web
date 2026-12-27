@@ -1,44 +1,53 @@
+[![SWUbanner](https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/banner-direct-single.svg)](https://stand-with-ukraine.pp.ua/)
+
 # Crypto Notepad Web
 
-Web version of [Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) for macOS, Linux and phones. It opens and saves the same encrypted `.cnp` files as the Windows app.
+[![build](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/Crypto-Notepad/web?include_prereleases)](https://github.com/Crypto-Notepad/web/releases)
+[![license](https://img.shields.io/github/license/Crypto-Notepad/web.svg?color=6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
+[![documentation](https://img.shields.io/badge/documentation-wiki-yellowgreen.svg?color=F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
 
-**[Open Crypto Notepad Web](https://crypto-notepad.github.io/web/)**
+[Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) for browsers. It opens and saves the same encrypted `.cnp` files as the Windows app, on macOS, Linux and phones.
 
-**This is an alpha version. Keep copies of important notes.**
+### [Open the app](https://crypto-notepad.github.io/web/)
 
-* Notes, passwords and key files are never sent anywhere: everything is encrypted in the browser, and the page is not allowed to connect to anything.
-* Create, open, save and lock notes, with a password and a key file.
-* Works offline and can be installed from the browser.
-* Light and dark themes, computers and phones.
+[![screenshot](https://raw.githubusercontent.com/wiki/Crypto-Notepad/web/images/main.png)](https://crypto-notepad.github.io/web/)
+
+> This is an alpha version. Keep copies of important notes.
+
+## Features
+
+* AES-256 encryption with Argon2id password hashing
+* Optional key file in addition to the password
+* Locking of the opened note
+* Nothing is sent anywhere: the page is not allowed to connect to anything
+* Works offline and can be installed from the browser
+* Light and dark themes, computers and phones
+
+What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
+
+## Ways to use it
+
+* **Website.** [Open the app](https://crypto-notepad.github.io/web/), nothing has to be installed.
+* **One HTML file.** Download it from the [releases](https://github.com/Crypto-Notepad/web/releases) and open it from the disk.
+* **Your own copy.** [Fork](https://github.com/Crypto-Notepad/web/fork) the repository, and it will be published on your GitHub Pages:
+  1. Open **Actions** and enable the workflows.
+  2. Open **Settings > Pages** and select **GitHub Actions** as the source.
+  3. Open **Actions > Build** and press **Run workflow**.
+
+  Your copy changes only when you press **Sync fork**. Do it from time to time, new versions can have security fixes.
 
 ## Limits
 
-* Only some browsers, like Chrome and Edge, can save changes to the same file. In others every saved note is downloaded as a new file.
-* Files saved by versions older than 2.0.0 are not supported. Open and save them in the latest Windows app first.
-* Text that is not saved is lost when the page is closed. Phones can close a page by themselves.
-* The browser downloads the app from the website, so you have to trust the website and the GitHub account behind it. To avoid that, use your own copy.
-* It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password.
+* Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file.
+* Files saved by versions older than 2.0.0 are not supported yet. Open and save them in the latest Windows app first.
+* It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password. More about it in [SECURITY.md](SECURITY.md).
 
-## Your own copy
+## Contributing
 
-* **One HTML file.** Download it in the settings of the app and open it from the disk.
-* **Your website.** Fork the repository and select **GitHub Actions** in Settings → Pages. The copy changes only when you update it, so watch for new versions with security fixes. Any other hosting needs HTTPS and the files from the `dist` folder.
-
-## Development
-
-Node.js 24.7 or newer is needed.
-
-```
-npm ci
-npm run build          # makes the dist folder
-npm test               # the file format
-npx playwright install
-npm run test:browsers  # the app in Chromium, Firefox and WebKit
-```
-
-The file format is described in [docs/file-format.md](docs/file-format.md). It must stay the same as in the Windows app: the tests open files saved by it and compare the encryption with a second implementation.
+Found a bug or have an idea? Create an [issue](https://github.com/Crypto-Notepad/web/issues/new/choose). How to build the app and send changes is described in [CONTRIBUTING.md](CONTRIBUTING.md), and the file format in [docs/file-format.md](docs/file-format.md).
 
 ## Thanks to
 
-* [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id, MIT license
-* [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), MIT license
+* [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id
+* [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
