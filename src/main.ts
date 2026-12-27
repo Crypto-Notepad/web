@@ -7,6 +7,7 @@ import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
 import { startShortcuts } from './shortcuts.ts';
+import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
 import { startTheme } from './theme.ts';
 import { getDevice } from './device.ts';
 import { trackViewport } from './viewport.ts';
@@ -25,6 +26,10 @@ interface Note {
     keyFile: KeyFile | null;
     /** Null if the text or the password has to be saved whatever the text is */
     savedText: string | null;
+    /** The line breaks of the text file that was opened, they are used for exporting */
+    newLine: NewLine;
+    /** The name of the text file that was opened and is not encrypted. It is null after the reminder to delete it */
+    textFileName: string | null;
 }
 
 interface LockedNote {
@@ -47,18 +52,19 @@ const buttons = {
     saveAs: get<HTMLButtonElement>('#save-as-button'),
     password: get<HTMLButtonElement>('#password-button'),
     generator: get<HTMLButtonElement>('#generator-button'),
-    lock: get<HTMLButtonElement>('#lock-button')
+    lock: get<HTMLButtonElement>('#lock-button'),
+    export: get<HTMLButtonElement>('#export-button')
 };
 
 function createNote(): Note {
-    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '' };
+    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', textFileName: null };
 }
 
 /** A new element for every note, because the old one remembers its text for Undo */
 function createEditor(text: string): HTMLTextAreaElement {
     const element = document.createElement('textarea');
     element.id = 'editor';
-    element.placeholder = 'Type a note or open a .cnp file';
+    element.placeholder = 'Type a note, or open a .cnp or text file';
     element.setAttribute('aria-label', 'Text of the note');
     // Browsers and extensions must not send the text to spelling services or keep it on the disk
     element.spellcheck = false;
@@ -103,6 +109,7 @@ function update(): void {
     buttons.saveAs.disabled ||= locked !== null;
     buttons.password.disabled ||= locked !== null || note.password === null;
     buttons.lock.disabled ||= locked !== null;
+    buttons.export.disabled ||= locked !== null;
     editor.readOnly = isBusy;
     editor.hidden = locked !== null;
     lockPanel.form.hidden = locked === null;
@@ -174,7 +181,12 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
     if (file.size > maxFileSize) {
         throw new Error('The file is larger than 50 MB.');
     }
-    const content = await file.text();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isEncryptedNote(file.name, bytes)) {
+        await openTextFile(file.name, bytes); // its handle is not used, so the file can never be replaced with an encrypted note
+        return;
+    }
+    const content = new TextDecoder().decode(bytes);
     const usesKeyFile = await run('usesKeyFile', content);
     if (!await confirmClosing()) {
         return;
@@ -190,9 +202,42 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         return { text: await decryptNote(content, password, form.keyFile), password, keyFile: form.keyFile };
     });
     if (result) {
-        setNote({ name: file.name, handle, fileContent: content, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
+        setNote({ ...createNote(), name: file.name, handle, fileContent: content, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
         setState('Ready');
         editor.focus({ preventScroll: true });
+    }
+}
+
+/** The text becomes a new note that is not saved, so it is never saved to the file that it was read from */
+async function openTextFile(fileName: string, bytes: Uint8Array): Promise<void> {
+    const file = readTextFile(bytes, navigator.language);
+    if (!file.isCertain && await ask(`"${fileName}" is not in Unicode. It was read as ${file.encoding}, the encoding of this device, and the text may be wrong.\n\nOpen it anyway?`, 'Cancel', 'Open') !== 1) {
+        return;
+    }
+    if (await confirmClosing()) {
+        setNote({ ...createNote(), name: toFileName(removeExtension(fileName)), newLine: file.newLine, textFileName: fileName }, file.text);
+        note.savedText = null;
+        setState(file.isCertain ? 'Ready' : `Opened as ${file.encoding}`);
+        editor.focus({ preventScroll: true });
+    }
+}
+
+/** The text is not encrypted in the file, so the user is asked first. It doesn't change the note */
+async function exportText(): Promise<void> {
+    if (locked) {
+        return;
+    }
+    if (await ask('The text file will not be encrypted. Anyone who gets it can read the note.', 'Cancel', 'Export') !== 1) {
+        return;
+    }
+    const name = toTextFileName(note.name);
+    const content = toTextContent(editor.value, note.newLine);
+    let result = await download(name, content, 'text/plain');
+    if (result === 'click-needed' && await ask('The text file is ready.', 'Cancel', 'Save the file') === 1) {
+        result = await download(name, content, 'text/plain');
+    }
+    if (result === 'downloaded' || result === 'shared') {
+        setState('Exported to a text file');
     }
 }
 
@@ -292,8 +337,13 @@ async function save(asNewFile = false): Promise<boolean> {
         }
         state = result === 'downloaded' ? 'Downloaded' : 'Saved';
     }
-    note = { name, handle, fileContent: encrypted, password, keyFile, savedText: text };
+    const textFileName = note.textFileName;
+    note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, textFileName: null };
     setState(state);
+    if (textFileName !== null) {
+        update(); // the mark of the changes must not stay while the reminder is shown
+        await ask(`The note is saved, but "${textFileName}" is still not encrypted. Delete it when you don't need it.`, 'OK');
+    }
     return true;
 }
 
@@ -373,8 +423,7 @@ async function unlock(): Promise<void> {
     const text = await lockPanel.submit(() => decryptNote(encrypted, password, note.keyFile));
     isBusy = false;
     if (text !== undefined) {
-        const { keyFile, fileContent, name, handle } = note;
-        setNote({ name, handle, fileContent, password, keyFile, savedText: null }, text);
+        setNote({ ...note, password, savedText: null }, text);
         if (isChanged) {
             note.savedText = null;
         }
@@ -396,6 +445,7 @@ function addEventListeners(): void {
     buttons.saveAs.addEventListener('click', () => save_(true));
     buttons.password.addEventListener('click', () => runCommand('Unable to change the password:', changePassword));
     buttons.lock.addEventListener('click', () => runCommand('Unable to lock the note:', lock));
+    buttons.export.addEventListener('click', () => runCommand('Unable to export the note:', exportText));
     lockPanel.form.addEventListener('submit', (event) => {
         event.preventDefault();
         void unlock();

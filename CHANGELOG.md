@@ -2,6 +2,9 @@
 
 ## 0.9.0-beta
 
+* Text files can be opened (also dropped on the page) to encrypt them. The encodings are the same as in the Windows app: UTF-8 and UTF-16 are recognized, and for other files the encoding of the device language is used, with a warning that the text can be wrong. The text opens as a new note that is not saved, and the file is never changed. After the first saving the app reminds that the text file is still not encrypted. Files that are not text are refused
+* **Export** in the **More** menu saves the note as a UTF-8 text file, after a warning that it is not encrypted. The note itself doesn't change
+* The **More** menu is used on screens up to 900 px wide, because the toolbar has more buttons now
 * Password generator, with the same rules, limits and word list as in the Windows app. It is opened from the toolbar (**Ctrl+P**) and from the windows where a password is set, where **Use password** puts the chosen password into both fields. Its settings are remembered, the passwords never are
 * On narrow screens the rare commands of the toolbar are in the **More** menu, so the buttons stay big enough for a finger
 * Checking for new versions, only if you agree. The app never connects to anything without your consent, and a new version is downloaded only after you press **Update**

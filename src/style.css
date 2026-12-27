@@ -175,7 +175,7 @@ h1 {
     }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
     #toolbar {
         justify-content: space-between;
     }
