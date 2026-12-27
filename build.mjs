@@ -7,7 +7,7 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 // New versions of the app are looked for here, only if the user agrees. Own copies can have an empty string to remove it
 const originalAddress = 'https://crypto-notepad.github.io/web/';
 const read = (name) => readFileSync(`src/${name}`, 'utf8');
-const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning' };
+const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning', loader: { '.txt': 'text' } };
 
 async function bundle(entry, extra = {}) {
     return (await build({ ...options, ...extra, entryPoints: [`src/${entry}`] })).outputFiles[0].text.trimEnd();
@@ -27,7 +27,7 @@ const bundleMain = (isSingleFile) => bundle('main.ts', {
 const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
 
 // The colors are the same as in the Fluent Color set of the Windows app
-const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber' };
+const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', PasswordGenerator: 'amber', More: 'gray', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber' };
 const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [name, size, ...path] = line.split(' ');
     return [name, { size, path: path.join(' ') }];
@@ -42,6 +42,8 @@ const values = {
     KeyFileField: '<input type="text" name="keyFile" readonly {{private}}>\n' +
         '<button type="button" class="select-key-file" aria-label="Select a key file">…</button>\n' +
         '<button type="button" class="clear-key-file" aria-label="Remove the key file" hidden>✕</button>',
+    GeneratorButton: `<button type="button" class="generate-password" aria-label="Generate a password" title="Password Generator">${icon('PasswordGenerator')}</button>`,
+    GeneratorDialog: read('generator.html').trimEnd(),
     // Browsers and password managers must not remember what is typed
     private: 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore',
     version,
@@ -75,6 +77,9 @@ cpSync('static', 'dist', { recursive: true });
 const licenses = [
     ['Crypto Notepad', readFileSync('LICENSE', 'utf8')],
     ['hash-wasm, https://github.com/Daninet/hash-wasm', readFileSync('node_modules/hash-wasm/LICENSE', 'utf8')],
+    ['EFF Long Wordlist for Passphrases, https://www.eff.org/dice', 'Copyright Electronic Frontier Foundation (EFF), https://www.eff.org/copyright\n' +
+        'Licensed under the Creative Commons Attribution License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/\n' +
+        'The list is used without changes, as a file with one word in a line.'],
     ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')]
 ].map(([name, text]) => `${name}\n\n${text.trim()}`).join('\n\n\n').replaceAll('--', '- -');
 

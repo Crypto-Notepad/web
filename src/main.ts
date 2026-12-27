@@ -1,7 +1,9 @@
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
+import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
 import { startShortcuts } from './shortcuts.ts';
@@ -44,6 +46,7 @@ const buttons = {
     save: get<HTMLButtonElement>('#save-button'),
     saveAs: get<HTMLButtonElement>('#save-as-button'),
     password: get<HTMLButtonElement>('#password-button'),
+    generator: get<HTMLButtonElement>('#generator-button'),
     lock: get<HTMLButtonElement>('#lock-button')
 };
 
@@ -463,6 +466,8 @@ function start(): void {
     }
     startTheme();
     addEventListeners();
+    startGenerator(() => !isBusy);
+    startMoreMenu();
     update();
     startInstall();
     startShortcuts({

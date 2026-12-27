@@ -20,6 +20,7 @@
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
 * Locking of the opened note
+* Password generator: random passwords and passphrases, the same as in the Windows app
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * Light and dark themes, computers and phones
@@ -54,4 +55,5 @@ Found a bug or have an idea? Create an [issue](https://github.com/Crypto-Notepad
 ## Thanks to
 
 * [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id
+* [EFF](https://www.eff.org/dice) for the word list of the passphrases
 * [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)

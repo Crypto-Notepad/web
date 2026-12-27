@@ -1,3 +1,6 @@
+@import "./generator.css";
+@import "./more-menu.css";
+
 /* The colors are the same as in the light and dark themes of the Windows app */
 :root {
     color-scheme: light;

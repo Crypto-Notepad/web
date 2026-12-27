@@ -24,9 +24,13 @@
         <button type="button" id="new-button" title="New">{{New}}<span>New</span></button>
         <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
         <button type="button" id="save-button" title="Save (Ctrl+S)">{{Save}}<span>Save</span></button>
-        <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
-        <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
+        <div id="more-menu">
+            <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
+            <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
+            <button type="button" id="generator-button" title="Password Generator (Ctrl+P)">{{PasswordGenerator}}<span>Generator</span></button>
+        </div>
         <button type="button" id="lock-button" title="Lock">{{Lock}}<span>Lock</span></button>
+        <button type="button" id="more-button" title="More" aria-expanded="false" aria-controls="more-menu">{{More}}<span>More</span></button>
         <button type="button" id="settings-button" title="Settings">{{Settings}}<span>Settings</span></button>
     </div>
 
@@ -87,6 +91,7 @@
                 <div class="field">
                     <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
                     {{EyeButton}}
+                    {{GeneratorButton}}
                 </div>
                 <div class="field">
                     <input type="password" name="confirmation" placeholder="Confirm password" aria-label="Confirm password" {{private}}>
@@ -112,6 +117,7 @@
                 </div>
                 <div class="field">
                     <input type="password" name="password" placeholder="New password" aria-label="New password" {{private}}>
+                    {{GeneratorButton}}
                 </div>
                 <div class="field">
                     <input type="password" name="confirmation" placeholder="Confirm password" aria-label="Confirm password" {{private}}>
@@ -143,6 +149,8 @@
             </fieldset>
         </form>
     </dialog>
+
+    {{GeneratorDialog}}
 
     <dialog id="message-dialog" role="alertdialog" aria-labelledby="message-text">
         <form>
