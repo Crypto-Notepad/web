@@ -130,15 +130,6 @@
     margin-top: 10px;
 }
 
-#generator-dialog .tools {
-    justify-content: flex-start;
-}
-
-#generator-dialog .tools button {
-    flex: 1;
-    min-width: 0;
-}
-
 .field .generate-password {
     border-color: transparent;
     background: none;
@@ -156,13 +147,4 @@
     opacity: 0;
     pointer-events: none;
     font-size: 16px; /* iPhone enlarges the page when a smaller field gets the focus */
-}
-
-/* The field of the confirmation has the same width as the field of the password, that has buttons */
-#new-password-dialog .field:has([name="confirmation"]) {
-    padding-right: 96px;
-}
-
-#change-password-dialog .field:has([name="confirmation"]) {
-    padding-right: 48px;
 }
