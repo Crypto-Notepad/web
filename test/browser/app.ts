@@ -13,8 +13,11 @@ function toFile(name: string, content: string | Buffer) {
     return { name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) };
 }
 
-// WebKit shows it always. The files have an authentication code, it is checked before the decryption
-const expectedWarning = 'AES-CBC and AES-CTR do not provide authentication by default';
+// Warnings of WebKit
+const expectedWarnings = [
+    'AES-CBC and AES-CTR do not provide authentication by default', // the files have an authentication code, it is checked before the decryption
+    'Viewport argument key "interactive-widget" not recognized' // it is for Chrome on Android
+];
 
 /** Every browser has its own file, so they are tested at the same time */
 export function testApp(engine: BrowserType): void {
@@ -43,7 +46,7 @@ export function testApp(engine: BrowserType): void {
                 }
             }, useFileSystem);
             const page = await context.newPage();
-            page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !message.text().startsWith(expectedWarning)) problems.push(message.text()); });
+            page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !expectedWarnings.some((text) => message.text().startsWith(text))) problems.push(message.text()); });
             page.on('pageerror', (error) => problems.push(error.message));
             page.on('request', (request) => { if (!/^(blob|data|file):/.test(request.url()) && !request.url().startsWith(server.url)) problems.push(`request to ${request.url()}`); });
             await page.goto(url);
