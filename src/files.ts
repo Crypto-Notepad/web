@@ -29,8 +29,14 @@ declare global {
 export const canSaveToSameFile = window.showSaveFilePicker !== undefined && window.showOpenFilePicker !== undefined;
 
 // Phones don't know this type of files and could make all of them unavailable
-const pickerOptions: PickerOptions = matchMedia('(pointer: coarse)').matches ? {} :
+const isPhone = matchMedia('(pointer: coarse)').matches;
+const pickerOptions: PickerOptions = isPhone ? {} :
     { types: [{ description: 'Crypto Notepad files', accept: { 'application/octet-stream': ['.cnp'] } }] };
+// Text files can be opened too. Other files are in the "All files" of the window
+const openOptions: PickerOptions = isPhone ? {} : { types: [{
+    description: 'Crypto Notepad and text files',
+    accept: { 'application/octet-stream': ['.cnp'], 'text/plain': ['.txt', '.text', '.md', '.markdown', '.log', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml', '.ini', '.cfg', '.conf'] }
+}] };
 
 function isCanceled(error: unknown): boolean {
     return error instanceof DOMException && error.name === 'AbortError';
@@ -40,7 +46,7 @@ function isCanceled(error: unknown): boolean {
 export async function pickFile(): Promise<OpenedFile | null> {
     if (canSaveToSameFile) {
         try {
-            const handle = (await window.showOpenFilePicker!(pickerOptions))[0]!;
+            const handle = (await window.showOpenFilePicker!(openOptions))[0]!;
             return { file: await handle.getFile(), handle };
         } catch (error) {
             if (isCanceled(error)) {
@@ -121,8 +127,9 @@ export async function writeFile(handle: FileSystemFileHandle, content: string): 
 
 export type DownloadResult = 'downloaded' | 'shared' | 'canceled' | 'click-needed';
 
-export async function download(name: string, content: string): Promise<DownloadResult> {
-    const file = new File([content], name, { type: 'application/octet-stream' });
+/** The type of a note is not a text, so that a phone doesn't add .txt to its name */
+export async function download(name: string, content: string, type = 'application/octet-stream'): Promise<DownloadResult> {
+    const file = new File([content], name, { type });
     // An installed app on iPhone can't download files, but it can pass them to "Save to Files"
     if (navigator.standalone === true && navigator.canShare?.({ files: [file] })) {
         try {

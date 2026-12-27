@@ -15,6 +15,7 @@ Only the latest version gets fixes.
 ## What it can't protect from
 
 * Malware and malicious browser extensions while a note is open.
+* Text files that you open or export. They are not encrypted, and the app can't delete them: do it yourself, when they are not needed.
 * Weak passwords. Argon2id makes guessing slow, but not impossible.
 * Someone who can change the website. Use the HTML file from the releases or your own copy to avoid it.
 * Traces in the memory: browsers don't let an app clear the memory with a password or text reliably.
