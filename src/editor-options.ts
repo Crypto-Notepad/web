@@ -1,6 +1,7 @@
 import { getDevice } from './device.ts';
 import { get } from './dialogs.ts';
 import { changeEvent, defaults, type EditorSettings, type FontName, fonts, loadSettings, saveSettings, sizes } from './editor-settings.ts';
+import { onResetSettings } from './settings-reset.ts';
 import { startZoomGuard } from './zoom-guard.ts';
 
 function addOption(select: HTMLSelectElement, value: string, text: string): void {
@@ -19,7 +20,6 @@ export function startEditorOptions(): void {
     const size = get<HTMLSelectElement>('#editor-size');
     const wrap = get<HTMLInputElement>('#editor-wrap');
     const rightToLeft = get<HTMLInputElement>('#editor-rtl');
-    const reset = get<HTMLButtonElement>('#reset-editor');
     for (const [value, { name }] of Object.entries(fonts)) {
         addOption(font, value, name);
     }
@@ -32,7 +32,6 @@ export function startEditorOptions(): void {
         size.value = String(settings.size);
         wrap.checked = settings.wrap;
         rightToLeft.checked = settings.rightToLeft;
-        reset.disabled = (Object.keys(defaults) as (keyof EditorSettings)[]).every((key) => settings[key] === defaults[key]);
     };
     const apply = (settings: EditorSettings) => {
         const root = document.documentElement;
@@ -52,7 +51,7 @@ export function startEditorOptions(): void {
     for (const control of [font, size, wrap, rightToLeft]) {
         control.addEventListener('change', () => change(read()));
     }
-    reset.addEventListener('click', () => change(defaults));
+    onResetSettings(() => change(defaults));
     apply(loadSettings());
     startZoomGuard(getDevice());
 }

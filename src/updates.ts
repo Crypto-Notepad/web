@@ -1,4 +1,5 @@
 import { ask, get, getErrorText } from './dialogs.ts';
+import { onResetSettings } from './settings-reset.ts';
 import { load, save } from './storage.ts';
 import { isNewer, parseVersionInfo, type VersionInfo } from './version.ts';
 
@@ -92,6 +93,11 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
     };
 
     checkbox.addEventListener('change', () => save('check-updates', checkbox.checked ? 'yes' : 'no'));
+    // "no" is also the answer to the question of the first start, so it is not asked again
+    onResetSettings(() => {
+        checkbox.checked = false;
+        save('check-updates', 'no');
+    });
     checkButton.addEventListener('click', () => runCheck(false));
     const address = [...new Set([IS_SINGLE_FILE ? '' : location.host, ORIGINAL_ADDRESS && new URL(ORIGINAL_ADDRESS).host])].filter(Boolean).join(' and ');
     if (!address) {

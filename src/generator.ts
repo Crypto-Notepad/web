@@ -1,7 +1,8 @@
 import { copyText } from './clipboard.ts';
 import { get } from './dialogs.ts';
 import { defaultSettings, describeStrength, generateList, getError, getStrength, limits, maxSeparatorLength, parseSettings } from './passwords.ts';
-import { load, save } from './storage.ts';
+import { onResetSettings } from './settings-reset.ts';
+import { load, remove, save } from './storage.ts';
 import wordsText from './words.txt';
 
 // Found when the app starts, not when the file is loaded, because the page can be replaced with a message
@@ -84,6 +85,7 @@ export function startGenerator(isAllowed: () => boolean): void {
         }
     });
 
+    onResetSettings(() => remove('generator')); // the window reads its settings every time it is opened
     form.addEventListener('input', onInput);
     form.addEventListener('change', (event) => {
         // A number that is typed is used only if it is a whole number, and it is moved into the limits. The field shows what is used

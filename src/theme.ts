@@ -1,5 +1,6 @@
 import { get } from './dialogs.ts';
-import { load, save } from './storage.ts';
+import { onResetSettings } from './settings-reset.ts';
+import { load, remove, save } from './storage.ts';
 
 const themes = ['system', 'light', 'dark'];
 
@@ -16,6 +17,11 @@ export function startTheme(): void {
     select.addEventListener('change', () => {
         apply();
         save('theme', select.value);
+    });
+    onResetSettings(() => {
+        remove('theme');
+        select.value = 'system';
+        apply();
     });
     dark.addEventListener('change', apply);
     apply();

@@ -211,10 +211,23 @@
                 </label>
                 <label class="check"><input type="checkbox" id="editor-wrap"><span>Word Wrap</span></label>
                 <label class="check"><input type="checkbox" id="editor-rtl"><span>Right-to-Left Reading</span></label>
-                <p class="hint">Undo, Redo, Insert Date Time and Read&#8209;Only are in the More menu.</p>
-                <div class="buttons">
-                    <button type="button" id="reset-editor">Reset to Defaults</button>
-                </div>
+            </section>
+            <section class="group" id="security-settings">
+                <h3>Security</h3>
+                <label class="field">
+                    <span>Auto lock</span>
+                    <select id="lock-idle"></select>
+                </label>
+                <label class="field">
+                    <span>Lock in the background</span>
+                    <select id="lock-hidden"></select>
+                </label>
+                <label class="check"><input type="checkbox" id="hide-text"><span>Hide text in the background</span></label>
+                <label class="field">
+                    <span>Clear the clipboard</span>
+                    <select id="clipboard-clear"></select>
+                </label>
+                <p class="hint">The clipboard is cleared only while the page is open.</p>
             </section>
             <section class="group" id="install" hidden>
                 <h3>Install</h3>
@@ -244,6 +257,11 @@
                     <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
                     <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
                 </p>
+            </section>
+            <section class="group">
+                <div class="buttons">
+                    <button type="button" id="reset-settings">Reset to Defaults</button>
+                </div>
             </section>
             <div class="buttons">
                 <button type="button" class="cancel primary">Close</button>

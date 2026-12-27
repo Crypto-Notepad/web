@@ -911,9 +911,6 @@ export function testApp(engine: BrowserType): void {
         test('settings of the editor are used for every note, are remembered and can be reset', async () => {
             const page = await openApp();
             assert.deepEqual(await editorStyle(page), { family: systemFont, size: '16px', whiteSpace: 'pre-wrap', direction: 'ltr', mirror: true });
-            await page.click('#settings-button');
-            assert.equal(await page.isDisabled('#reset-editor'), true, 'there is nothing to reset');
-            await page.click('#settings-dialog .cancel');
             // Text, selection, history and the mark of the changes stay
             await page.click('#editor');
             await page.keyboard.insertText('one two three'); // one step for Undo
@@ -961,9 +958,14 @@ export function testApp(engine: BrowserType): void {
             const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
             await page.click('#settings-button');
             assert.deepEqual(await values(), ['mono', '24', false, true]);
-            await page.click('#reset-editor');
+            await page.click('#reset-settings');
+            assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
+            await page.click('#message-dialog button:not(.primary)'); // Cancel
+            assert.deepEqual(await values(), ['mono', '24', false, true]);
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#editor-font')!.value === 'system');
             assert.deepEqual(await values(), ['system', '16', true, false]);
-            assert.equal(await page.isDisabled('#reset-editor'), true);
             assert.deepEqual(await editorStyle(page), { family: systemFont, size: '16px', whiteSpace: 'pre-wrap', direction: 'ltr', mirror: true });
             assert.deepEqual(await getStored(page), {}, 'the standard values are not kept');
             await close(page);
@@ -1278,9 +1280,10 @@ export function testApp(engine: BrowserType): void {
                 const texts = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#settings-dialog :is(h3, h2 > span, label > span, p, a, button)')]
                     .filter((element) => element.offsetParent && !element.closest('[hidden]') && ![...element.children].some((child) => child.tagName === 'A')).map((element) => element.textContent!.trim()).filter(Boolean));
                 assert.deepEqual(texts, [
-                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading', 'Undo, Redo, Insert Date Time and Read‑Only are in the More menu.', 'Reset to Defaults',
+                    'Settings', 'Theme', 'Editor', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading',
+                    'Security', 'Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.',
                     'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
-                    'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Close'
+                    'About', `Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Reset to Defaults', 'Close'
                 ], `${viewport.width}`);
                 const layout = () => page.evaluate(() => {
                     const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;

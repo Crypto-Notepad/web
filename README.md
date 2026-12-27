@@ -19,7 +19,7 @@
 
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
-* Locking of the opened note
+* Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
 * Password generator: random passwords and passphrases, the same as in the Windows app
 * Opens text files to encrypt them, and exports a note to a text file (not encrypted, after a warning)
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
