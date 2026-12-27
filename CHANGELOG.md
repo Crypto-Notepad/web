@@ -8,6 +8,7 @@
 * Checking for new versions, only if you agree. The app never connects to anything without your consent, and a new version is downloaded only after you press **Update**
 * The status bar is no longer covered by the address strip above the keyboard in Brave and other browsers on iPhone
 * Install button in the settings, and a short instruction for iPhone. The installed app has **New note** and **Open** in the menu of its icon. There are no banners that offer to install
+* Buttons of the password and key file fields are inside the fields, and the buttons under them fill the whole width of the window
 
 ## 0.1.0-alpha.1 (2026-12-27)
 
