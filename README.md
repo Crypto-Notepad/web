@@ -3,9 +3,9 @@
 # Crypto Notepad Web
 
 [![build](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Crypto-Notepad/web/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/Crypto-Notepad/web?include_prereleases)](https://github.com/Crypto-Notepad/web/releases)
-[![license](https://img.shields.io/github/license/Crypto-Notepad/web.svg?color=6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
-[![documentation](https://img.shields.io/badge/documentation-wiki-yellowgreen.svg?color=F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
+[![release](https://badgen.net/github/tag/Crypto-Notepad/web?label=release)](https://github.com/Crypto-Notepad/web/releases)
+[![license](https://badgen.net/badge/license/MIT/6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
+[![documentation](https://badgen.net/badge/documentation/wiki/F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
 
 [Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) in your browser, on any device. It opens and saves the same encrypted `.cnp` files as the Windows app.
 
@@ -20,8 +20,9 @@
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
 * Locking of the opened note
+* Password generator: random passwords and passphrases, the same as in the Windows app
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
-* Works offline and can be installed from the browser
+* Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * Light and dark themes, computers and phones
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
@@ -54,4 +55,5 @@ Found a bug or have an idea? Create an [issue](https://github.com/Crypto-Notepad
 ## Thanks to
 
 * [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id
+* [EFF](https://www.eff.org/dice) for the word list of the passphrases
 * [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)

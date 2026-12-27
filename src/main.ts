@@ -2,9 +2,15 @@ import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
+import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
+import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
+import { startInstall } from './install.ts';
+import { startShortcuts } from './shortcuts.ts';
 import { startTheme } from './theme.ts';
+import { getDevice } from './device.ts';
+import { trackViewport } from './viewport.ts';
 
 const appName = 'Crypto Notepad';
 const maxFileSize = 50 * 1024 * 1024;
@@ -41,6 +47,7 @@ const buttons = {
     save: get<HTMLButtonElement>('#save-button'),
     saveAs: get<HTMLButtonElement>('#save-as-button'),
     password: get<HTMLButtonElement>('#password-button'),
+    generator: get<HTMLButtonElement>('#generator-button'),
     lock: get<HTMLButtonElement>('#lock-button')
 };
 
@@ -151,6 +158,13 @@ async function newNote(): Promise<void> {
         setNote(createNote(), '');
         setState('Ready');
         editor.focus();
+    }
+}
+
+/** A page can't open the list of files until the user taps something, so it asks for a tap */
+async function openAfterTap(): Promise<void> {
+    if (await ask('Select the note to open.', 'Cancel', 'Open') === 1) {
+        await openNote(pickFile);
     }
 }
 
@@ -432,18 +446,17 @@ function addEventListeners(): void {
     get('#download-note').hidden = canSaveToSameFile;
     get('#single-file-link').hidden = IS_SINGLE_FILE;
 
-    // The on-screen keyboard of iPhone covers the page instead of resizing it
     const viewport = window.visualViewport;
-    const resize = () => {
-        if (viewport!.scale < 1.01) { // not enlarged with two fingers
-            document.documentElement.style.setProperty('--height', `${viewport!.height}px`);
-            document.documentElement.style.setProperty('--top', `${viewport!.offsetTop}px`);
-        }
-    };
     if (viewport && navigator.maxTouchPoints > 0) {
-        viewport.addEventListener('resize', resize);
-        viewport.addEventListener('scroll', resize);
-        resize();
+        const update = trackViewport(viewport, () => innerHeight, getDevice(), (height, top) => {
+            document.documentElement.style.setProperty('--height', `${height}px`);
+            document.documentElement.style.setProperty('--top', `${top}px`);
+        });
+        viewport.addEventListener('resize', update);
+        viewport.addEventListener('scroll', update);
+        addEventListener('focusin', update);
+        addEventListener('focusout', update);
+        update();
     }
 }
 
@@ -458,7 +471,14 @@ function start(): void {
     }
     startTheme();
     addEventListeners();
+    startGenerator(() => !isBusy);
+    startMoreMenu();
     update();
+    startInstall();
+    startShortcuts({
+        new: () => runCommand('Unable to create a note:', newNote),
+        open: () => runCommand('Unable to open the file:', openAfterTap)
+    });
     void startUpdates(isChanged);
 }
 

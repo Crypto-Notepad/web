@@ -1,3 +1,6 @@
+@import "./generator.css";
+@import "./more-menu.css";
+
 /* The colors are the same as in the light and dark themes of the Windows app */
 :root {
     color-scheme: light;
@@ -151,6 +154,7 @@ h1 {
     border: 0;
     border-radius: 6px;
     background: none;
+    white-space: nowrap;
 }
 
 #toolbar button:disabled {
@@ -172,7 +176,7 @@ h1 {
     }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px) {
     #toolbar {
         justify-content: space-between;
     }

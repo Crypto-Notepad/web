@@ -1,0 +1,60 @@
+<dialog id="generator-dialog" aria-labelledby="generator-title">
+        <form autocomplete="off">
+            <h2 tabindex="-1" autofocus>{{PasswordGenerator}}<span id="generator-title">Password Generator</span></h2>
+            <div class="segments" role="radiogroup" aria-label="Kind">
+                <label><input type="radio" name="kind" value="password"><span>Password</span></label>
+                <label><input type="radio" name="kind" value="passphrase"><span>Passphrase</span></label>
+            </div>
+            <div id="password-rules">
+                <label class="field">
+                    <span>Length</span>
+                    <input type="number" name="length" min="4" max="256" step="1" inputmode="numeric" {{private}}>
+                </label>
+                <div class="types" role="group" aria-label="Types of characters">
+                    <label class="check"><input type="checkbox" name="uppercase"><span>A-Z</span></label>
+                    <label class="check"><input type="checkbox" name="lowercase"><span>a-z</span></label>
+                    <label class="check"><input type="checkbox" name="digits"><span>0-9</span></label>
+                    <label class="check"><input type="checkbox" name="special"><span>!@#$%^&amp;*</span></label>
+                </div>
+                <label class="field">
+                    <span>Minimum number of digits</span>
+                    <input type="number" name="minDigits" min="1" max="20" step="1" inputmode="numeric" {{private}}>
+                </label>
+                <label class="field">
+                    <span>Minimum number of special characters</span>
+                    <input type="number" name="minSpecial" min="1" max="20" step="1" inputmode="numeric" {{private}}>
+                </label>
+                <label class="check"><input type="checkbox" name="avoidSimilar"><span>Avoid similar characters: I l 1 | O o 0</span></label>
+            </div>
+            <div id="passphrase-rules" hidden>
+                <label class="field">
+                    <span>Number of words</span>
+                    <input type="number" name="words" min="3" max="20" step="1" inputmode="numeric" {{private}}>
+                </label>
+                <label class="field">
+                    <span>Separator</span>
+                    <input type="text" name="separator" maxlength="5" {{private}}>
+                </label>
+                <label class="check"><input type="checkbox" name="capitalize"><span>Capital letters</span></label>
+                <label class="check"><input type="checkbox" name="addDigit"><span>Add a digit</span></label>
+            </div>
+            <label class="field">
+                <span>Number of passwords</span>
+                <input type="number" name="count" min="1" max="1000" step="1" inputmode="numeric" {{private}}>
+            </label>
+            <p id="generator-strength" role="status"></p>
+            <ul id="generator-list" role="listbox" tabindex="0" aria-label="Passwords"></ul>
+            <p id="generator-copied" class="hidden-text" role="status"></p>
+            <div class="footer">
+                <div class="buttons tools">
+                    <button type="button" id="generator-generate">Generate</button>
+                    <button type="button" id="generator-copy">Copy</button>
+                    <button type="button" id="generator-copy-all">Copy all</button>
+                </div>
+                <div class="buttons">
+                    <button type="button" class="cancel">Close</button>
+                    <button id="generator-use" class="primary" hidden>Use password</button>
+                </div>
+            </div>
+        </form>
+    </dialog>
