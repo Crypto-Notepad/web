@@ -284,6 +284,34 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        test('the page ends above the keyboard, and above the strip of other iPhone browsers', async () => {
+            const userAgents = {
+                safari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+                chrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1'
+            };
+            for (const [name, userAgent] of Object.entries(userAgents)) {
+                const context = await browser.newContext({ viewport: { width: 393, height: 659 }, hasTouch: true, userAgent });
+                // An emulated keyboard: only the height of the visual viewport is changed
+                await context.addInitScript(() => {
+                    const fake = Object.assign(new EventTarget(), { width: 393, height: 659, offsetTop: 0, scale: 1 });
+                    Object.defineProperty(window, 'visualViewport', { value: fake });
+                    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }); // not set by every engine
+                    (window as any).setViewportHeight = (height: number) => { fake.height = height; fake.dispatchEvent(new Event('resize')); };
+                    localStorage.setItem('crypto-notepad-check-updates', 'no');
+                });
+                const page = await context.newPage();
+                page.on('pageerror', (error) => problems.push(error.message));
+                await page.goto(server.url);
+                const height = () => page.evaluate(() => document.body.getBoundingClientRect().height);
+                assert.equal(await height(), 659, name);
+                await page.evaluate(() => (window as any).setViewportHeight(380));
+                assert.equal(await height(), name === 'chrome' ? 364 : 380, name);
+                await page.evaluate(() => (window as any).setViewportHeight(659));
+                assert.equal(await height(), 659, name);
+                await context.close();
+            }
+        });
+
         /** The files of the next version: only the page is changed */
         function makeNextVersion(version: string) {
             const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<span class="tag">)[^<]*/, '$1new version');
