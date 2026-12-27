@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0-beta
+
+* Checking for new versions, only if you agree. The app never connects to anything without your consent, and a new version is downloaded only after you press **Update**
+
 ## 0.1.0-alpha.1 (2026-12-27)
 
 The first version for testing. It opens and saves the same encrypted `.cnp` files as Crypto Notepad for Windows 2.0.0 and later.

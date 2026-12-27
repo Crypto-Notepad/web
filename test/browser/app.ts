@@ -25,6 +25,7 @@ export function testApp(engine: BrowserType): void {
         let browser: Browser;
         let server: Awaited<ReturnType<typeof startServer>>;
         const problems: string[] = [];
+        const ownServers: (typeof server)[] = [];
 
         before(async () => {
             server = await startServer();
@@ -32,10 +33,10 @@ export function testApp(engine: BrowserType): void {
         });
         after(async () => {
             await browser.close();
-            server.close();
+            [server, ...ownServers].forEach((server) => server.close()); // an open server keeps the process running
         });
 
-        async function openApp(url = server.url, options: BrowserContextOptions = {}, useFileSystem = false): Promise<Page> {
+        async function openApp(url = server.url, options: BrowserContextOptions = {}, useFileSystem = false, isFirstStart = false): Promise<Page> {
             const context = await browser.newContext(options);
             context.setDefaultTimeout(10_000);
             await context.addInitScript((useFileSystem) => {
@@ -45,6 +46,9 @@ export function testApp(engine: BrowserType): void {
                     Reflect.deleteProperty(window, 'showSaveFilePicker');
                 }
             }, useFileSystem);
+            if (!isFirstStart) {
+                await context.addInitScript(() => { localStorage.getItem('crypto-notepad-check-updates') ?? localStorage.setItem('crypto-notepad-check-updates', 'no'); });
+            }
             const page = await context.newPage();
             page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !expectedWarnings.some((text) => message.text().startsWith(text))) problems.push(message.text()); });
             page.on('pageerror', (error) => problems.push(error.message));
@@ -280,45 +284,188 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
-        test('works offline and offers updates', async () => {
+        /** The files of the next version: only the page is changed */
+        function makeNextVersion(version: string) {
+            const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<span class="tag">)[^<]*/, '$1new version');
+            const info = JSON.parse(readFileSync(new URL('version.json', dist), 'utf8'));
+            info.files[0][1] = `sha256-${createHash('sha256').update(page).digest('base64')}`;
+            return { page, info: JSON.stringify({ ...info, version, hash: 'next', changes: ['Something <b>new</b>'] }) };
+        }
+
+        const originalAddress = 'https://crypto-notepad.github.io/web/version.json';
+        /** Answers instead of the website of the app, and counts the requests */
+        async function mockWebsite(page: Page, getAnswer: () => string | null) {
+            const requests: string[] = [];
+            await page.context().route((url) => url.protocol === 'https:', (route) => {
+                requests.push(route.request().url());
+                const answer = route.request().url() === originalAddress ? getAnswer() : null;
+                return answer === null ? route.abort() : route.fulfill({ body: answer, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' } });
+            });
+            return requests;
+        }
+        /** The same for pages with a service worker: there WebKit doesn't let Playwright answer instead of websites */
+        async function mockFetch(page: Page, getAnswer: () => string | null) {
+            const requests: string[] = [];
+            await page.context().exposeFunction('answerInstead', (url: string) => {
+                requests.push(url);
+                return getAnswer();
+            });
+            await page.context().addInitScript(() => {
+                window.fetch = async (url) => {
+                    const answer = await (window as any).answerInstead(String(url));
+                    return answer === null ? Promise.reject(new TypeError('Failed to fetch')) : new Response(answer);
+                };
+            });
+            return requests;
+        }
+        const waitForUpdateState = (page: Page, text: string) => page.waitForFunction((text) => document.querySelector('#update-state')!.textContent!.startsWith(text), text);
+        const waitForWorker = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+
+        test('never looks for updates without the consent of the user', async () => {
             const changes = new Map<string, string>();
             const ownServer = await startServer(changes);
+            ownServers.push(ownServer);
             const page = await openApp(ownServer.url);
+            const website = await mockFetch(page, () => null);
+            await waitForWorker(page);
+            const next = makeNextVersion('99.0.0');
+            changes.set('index.html', next.page).set('version.json', next.info);
+            ownServer.requests.length = 0;
+            for (let i = 0; i < 3; i++) {
+                await page.reload();
+                await open(page, readSample('v2.0.0.cnp'), samplePassword);
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.click('#lock-button');
+                await page.waitForSelector('#lock-panel');
+                await page.click('#settings-button');
+                assert.equal(await page.isChecked('#check-updates'), false);
+                await page.click('#settings-dialog .cancel');
+            }
+            await page.waitForTimeout(1500);
+            assert.equal(await page.isVisible('#update-bar'), false);
+            assert.notEqual(await page.textContent('.tag'), 'new version');
+            assert.deepEqual(website, []);
+            // Browsers look for a new file of the offline mode by themselves, but nothing else is requested
+            assert.deepEqual([...new Set(ownServer.requests)].filter((name) => name !== 'service-worker.js'), []);
+            await page.context().close();
+            ownServer.close();
             problems.length = 0; // the address of the server is different
-            await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-            await page.reload();
-            assert.equal(await page.evaluate(() => navigator.serviceWorker.controller !== null), true);
-            assert.equal(await page.isVisible('#update-bar'), false);
+        });
 
-            const worker = readFileSync(new URL('service-worker.js', dist), 'utf8');
-            const newPage = readFileSync(new URL('index.html', dist), 'utf8').replace('>alpha<', '>new version<');
-            const update = () => page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update().catch(() => undefined); });
+        test('installs a new version after the user agrees, and works offline', async () => {
+            const changes = new Map<string, string>();
+            const ownServer = await startServer(changes);
+            ownServers.push(ownServer);
+            const page = await openApp(ownServer.url);
+            let latest = JSON.stringify({ version: '0.0.1', changes: [], sha256: 'a'.repeat(64) });
+            await mockFetch(page, () => latest);
+            await waitForWorker(page);
+            await page.reload();
+            await page.click('#settings-button');
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'You have the latest version.');
+            assert.equal(await page.isVisible('#install-button'), false);
+
             // Only a part of the new files is on the server yet
-            const newWorker = worker.replace(/crypto-notepad-[0-9a-f]{16}/, 'crypto-notepad-new')
-                .replace(/("\.\/",\s*")[^"]+/, `$1sha256-${createHash('sha256').update(newPage).digest('base64')}`);
-            changes.set('service-worker.js', newWorker);
-            await update();
-            await page.waitForTimeout(500);
-            assert.equal(await page.isVisible('#update-bar'), false);
-            changes.set('index.html', newPage);
-            await update();
+            const next = makeNextVersion('99.0.0');
+            changes.set('version.json', next.info);
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'Version 99.0.0 is available.');
+            assert.equal(await page.textContent('#update-changes'), 'Something <b>new</b>');
+            await page.click('#install-button');
+            await waitForUpdateState(page, 'Unable to download');
+            changes.set('index.html', next.page);
+            await page.reload();
+            assert.notEqual(await page.textContent('.tag'), 'new version', 'the old version must stay');
+
+            // Now it is checked automatically
+            await page.click('#settings-button');
+            await page.check('#check-updates');
+            await page.click('#settings-dialog .cancel');
+            await page.evaluate(() => localStorage.setItem('crypto-notepad-last-check', String(Date.now() - 25 * 60 * 60 * 1000)));
+            await page.reload();
             await page.waitForSelector('#update-bar');
-            assert.equal(await page.textContent('.tag'), 'alpha');
+            assert.equal(await page.textContent('#update-text'), 'Version 99.0.0 is available.');
             await page.fill('#editor', text);
-            await page.click('#update-button');
+            await page.click('#details-button');
+            await page.click('#install-button');
             assert.match((await page.textContent('#message-text'))!, /Save the note/);
             await page.click('#message-dialog .primary');
+            await page.click('#settings-dialog .cancel');
             assert.equal(await getText(page), text);
             await page.fill('#editor', '');
-            await page.click('#update-button');
+            await page.click('#settings-button');
+            await page.click('#install-button');
             await page.waitForFunction(() => document.querySelector('.tag')?.textContent === 'new version');
-            assert.deepEqual(await page.evaluate(() => caches.keys()), ['crypto-notepad-new']);
+            assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
+            await page.reload();
+            await page.waitForTimeout(300);
+            assert.equal(await page.isVisible('#update-bar'), false, 'no more than once a day');
+
+            // The original app is newer than this copy
+            latest = JSON.stringify({ version: '100.0.0', changes: [], sha256: 'a'.repeat(64) });
+            await page.click('#settings-button');
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'Version 100.0.0 is available.');
+            assert.match((await page.textContent('#update-help'))!, /Sync fork/);
+            assert.equal(await page.isVisible('#install-button'), false);
 
             ownServer.close();
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'Unable to check');
             await page.reload();
             await open(page, readSample('v2.0.0.cnp'), samplePassword);
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
             assert.equal(await getText(page), sampleText);
+            await page.context().close();
+            problems.length = 0;
+        });
+
+        test('asks about checking for updates once', async () => {
+            for (const answer of ['No', 'Escape', 'Yes']) {
+                const page = await openApp(new URL('crypto-notepad.html', dist).href, {}, false, true);
+                const website = await mockWebsite(page, () => JSON.stringify({ version: '99.0.0', changes: [], sha256: 'b'.repeat(64) }));
+                assert.match((await page.textContent('#message-text'))!, /^Check for new versions automatically\?.*ask crypto-notepad\.github\.io for/s);
+                assert.equal(await page.evaluate(() => document.activeElement!.textContent), 'No');
+                await page.waitForTimeout(300);
+                assert.deepEqual(website, []);
+                if (answer === 'Escape') {
+                    await page.keyboard.press('Escape');
+                } else {
+                    await page.click(`#message-dialog button:text-is("${answer}")`);
+                }
+                if (answer === 'Yes') {
+                    await page.waitForSelector('#update-bar');
+                }
+                await page.reload();
+                await page.waitForTimeout(300);
+                assert.equal(await page.isVisible('#message-dialog'), false, 'it must be asked only once');
+                assert.equal(await page.isChecked('#check-updates'), answer === 'Yes');
+                assert.deepEqual(website, answer === 'Yes' ? [originalAddress] : []);
+                await page.context().close();
+                problems.length = 0;
+            }
+        });
+
+        test('one HTML file checks for updates only when it is asked', async () => {
+            const page = await openApp(new URL('crypto-notepad.html', dist).href);
+            let latest: string | null = JSON.stringify({ version: '99.0.0', changes: ['New'], sha256: 'b'.repeat(64) });
+            const website = await mockWebsite(page, () => latest);
+            await page.reload();
+            await page.click('#settings-button');
+            await page.waitForTimeout(500);
+            assert.deepEqual(website, []);
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'Version 99.0.0 is available.');
+            assert.deepEqual(website, [originalAddress]);
+            assert.match((await page.textContent('#update-help'))!, /new HTML file.*SHA-256: b{64}/);
+            latest = '{"version":"<b>"}';
+            await page.click('#check-button');
+            await waitForUpdateState(page, 'Unable to check: The description of the latest version is damaged.');
+            assert.equal(await page.isVisible('#update-help'), false);
+            // Other addresses are blocked by the browser
+            assert.equal(await page.evaluate(() => fetch('https://crypto-notepad.github.io/web/other.json').then(() => 'sent', () => 'blocked')), 'blocked');
+            assert.deepEqual(website, [originalAddress, originalAddress]);
             await page.context().close();
             problems.length = 0;
         });

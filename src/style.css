@@ -200,10 +200,20 @@ h1 {
 #update-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     padding: 6px 12px;
     border-top: 1px solid var(--divider);
+}
+
+#update-text {
+    flex: 1;
+}
+
+#update-bar #close-update-bar {
+    min-width: 40px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
 }
 
 /* Text */
@@ -414,7 +424,7 @@ fieldset {
 }
 
 .buttons button,
-#update-button {
+#update-bar button {
     min-width: 92px;
     min-height: 40px;
     padding: 6px 16px;
@@ -436,7 +446,7 @@ fieldset:disabled button {
 @media (hover: hover) {
     .field button:hover:enabled,
     .buttons button:not(.primary):hover:enabled,
-    #update-button:hover {
+    #update-bar button:hover {
         background: var(--button-hover);
     }
 }
@@ -463,6 +473,30 @@ fieldset:disabled button {
 
 #settings-dialog li {
     margin-bottom: 5px;
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    margin-bottom: 4px;
+}
+
+.check input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+}
+
+#update-state:empty,
+#update-changes:empty {
+    display: none;
+}
+
+#update-checksum {
+    overflow-wrap: anywhere;
 }
 
 .links {

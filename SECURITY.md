@@ -10,7 +10,7 @@ Only the latest version gets fixes.
 
 * Someone who has your `.cnp` file, but not the password: the text can't be read, and changes made in the file are noticed.
 * Someone who uses the device while the note is locked.
-* Sending your data somewhere: the content security policy of the page doesn't let it connect to anything.
+* Sending your data somewhere. The app connects to the internet only to check for a new version, and only with your consent. The content security policy of the page blocks all addresses except one file with the number of the latest version.
 
 ## What it can't protect from
 

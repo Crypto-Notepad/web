@@ -454,7 +454,7 @@ function start(): void {
     startTheme();
     addEventListeners();
     update();
-    startUpdates(isChanged);
+    void startUpdates(isChanged);
 }
 
 start();

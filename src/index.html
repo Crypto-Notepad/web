@@ -17,7 +17,7 @@
     <header>
         <img src="{{icon}}" width="24" height="24" alt="">
         <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
-        <span class="tag">alpha</span>
+        <span class="tag">{{stage}}</span>
     </header>
 
     <div id="toolbar" role="toolbar" aria-label="Commands">
@@ -31,8 +31,9 @@
     </div>
 
     <div id="update-bar" hidden>
-        <span>A new version is available.</span>
-        <button type="button" id="update-button">Update</button>
+        <span id="update-text"></span>
+        <button type="button" id="details-button">Details</button>
+        <button type="button" id="close-update-bar" aria-label="Close">✕</button>
     </div>
 
     <main>
@@ -161,10 +162,22 @@
                     <option value="dark">Dark</option>
                 </select>
             </label>
+            <section id="updates">
+                <h3>Updates</h3>
+                <label class="check"><input type="checkbox" id="check-updates"><span>Check for new versions once a day</span></label>
+                <p class="hint">The app never connects to anything by itself. If you turn it on or press the button, it asks <span id="check-address"></span> for the number of the latest version. Nothing about you or your notes is sent.</p>
+                <p id="update-state" role="status"></p>
+                <ul id="update-changes"></ul>
+                <p id="update-help" hidden><span id="update-advice"></span> <a id="update-link" target="_blank" rel="noopener noreferrer"></a><br><span id="update-checksum"></span></p>
+                <div class="buttons">
+                    <button type="button" id="check-button">Check now</button>
+                    <button type="button" id="install-button" class="primary" hidden>Update</button>
+                </div>
+            </section>
             <h3>About</h3>
             <p>Crypto Notepad for browsers, version {{version}}. This is an early version for testing: keep copies of important notes.</p>
             <ul>
-                <li>Notes, passwords and key files never leave this device. The page is not allowed to connect to anything.</li>
+                <li>Notes, passwords and key files never leave this device.</li>
                 <li>Files are the same as in Crypto Notepad for Windows 2.0.0 and later.</li>
                 <li id="download-note">This browser can't change files, so every saved note is downloaded as a new file.</li>
                 <li>Text that is not saved is lost when the page is closed. Phones can close a page by themselves when you switch to another app.</li>

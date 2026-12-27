@@ -4,6 +4,8 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { build } from 'esbuild';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+// New versions of the app are looked for here, only if the user agrees. Own copies can have an empty string to remove it
+const originalAddress = 'https://crypto-notepad.github.io/web/';
 const read = (name) => readFileSync(`src/${name}`, 'utf8');
 const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning' };
 
@@ -13,7 +15,7 @@ async function bundle(entry, extra = {}) {
 
 const workerSource = await bundle('crypto-worker.ts', { format: 'iife' });
 const bundleMain = (isSingleFile) => bundle('main.ts', {
-    define: { VERSION: JSON.stringify(version), IS_SINGLE_FILE: String(isSingleFile) },
+    define: { VERSION: JSON.stringify(version), IS_SINGLE_FILE: String(isSingleFile), ORIGINAL_ADDRESS: JSON.stringify(originalAddress) },
     plugins: [{
         name: 'worker',
         setup(api) {
@@ -42,7 +44,8 @@ const values = {
         '<button type="button" class="clear-key-file" aria-label="Remove the key file" hidden>✕</button>',
     // Browsers and password managers must not remember what is typed
     private: 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore',
-    version
+    version,
+    stage: version.split(/[-.]/)[3] ?? ''
 };
 
 const insert = (html, values) => html.replace(/\{\{(\w+)\}\}/g, (_, name) => {
@@ -61,8 +64,8 @@ const getChecksum = (content) => `sha256-${createHash('sha256').update(content).
 const getHash = (text) => `'${getChecksum(text)}'`;
 // In the addresses, so after an update the browser doesn't mix new files with the old ones it remembers
 const getVersion = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
-// Nothing can be loaded from other websites or sent anywhere. WebAssembly is needed for Argon2id
-const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...parts }).map((part) => part.join(' ')).join('; ');
+// Nothing can be loaded from other websites. Only the file about the latest version can be requested. WebAssembly is needed for Argon2id
+const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
@@ -97,5 +100,14 @@ writeFileSync('dist/crypto-notepad.html', insert(page, {
 }));
 
 const paths = ['./', 'main.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
-const files = JSON.stringify(paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]), null, 4);
-writeFileSync('dist/service-worker.js', read('service-worker.js').replace('{{hash}}', getVersion(files)).replace('{{files}}', files));
+const files = paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]);
+const changes = (readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).find((section) => section.split(/\s/)[0] === version) ?? '')
+    .split('\n').filter((line) => line.startsWith('* ')).map((line) => line.slice(2).replace(/\*\*|`/g, ''));
+writeFileSync('dist/version.json', JSON.stringify({
+    version,
+    changes,
+    sha256: createHash('sha256').update(readFileSync('dist/crypto-notepad.html')).digest('hex'),
+    hash: getVersion(JSON.stringify(files)),
+    files
+}, null, 4));
+writeFileSync('dist/service-worker.js', read('service-worker.js').replace('{{paths}}', JSON.stringify(paths)));
