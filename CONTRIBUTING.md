@@ -13,6 +13,7 @@ Thanks for your help! Before starting, look at the [issues](https://github.com/C
 * For anything bigger than a small fix, talk about it in an issue first.
 * Create a branch from `dev` and select `dev` as the base branch. `main` has only released versions: everything that gets there is published on the website.
 * One pull request solves one problem.
+* Issues and pull requests are filled in by the templates, they are the same in all repositories of Crypto Notepad.
 * Add a line to the first section of [CHANGELOG.md](CHANGELOG.md), if users can notice the change.
 
 ## Rules of the project
