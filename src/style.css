@@ -152,6 +152,7 @@ h1 {
     align-items: center;
     justify-content: center;
     gap: 7px;
+    flex: none;
     min-width: 40px;
     height: 40px;
     padding: 0 10px;
@@ -181,13 +182,15 @@ h1 {
 }
 
 @media (max-width: 960px) {
-    #toolbar {
-        justify-content: space-between;
+    #toolbar button {
+        height: 44px;
     }
+}
 
+/* On a phone the names don't fit, and the buttons share the whole width, so they are easy to press */
+@media (max-width: 640px) {
     #toolbar button {
         flex: 1 1 44px;
-        height: 44px;
         padding: 0;
     }
 

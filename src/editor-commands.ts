@@ -37,7 +37,7 @@ export function startEditorCommands(getEditor: () => HTMLTextAreaElement, update
     });
     // The buttons must not take the focus from the text, otherwise the keyboard of a phone is closed
     get('#toolbar').addEventListener('mousedown', (event) => {
-        if (event.target instanceof Element && event.target.closest('#edit-menu button, #more-button')) {
+        if (event.target instanceof Element && event.target.closest('#undo-button, #redo-button, #date-button, #read-only-button, #more-button')) {
             event.preventDefault();
         }
     });

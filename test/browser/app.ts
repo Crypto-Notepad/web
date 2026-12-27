@@ -877,9 +877,11 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
-        /** Commands of the More menu */
+        /** Commands that are in the More menu if they don't fit in the toolbar */
         const useMenu = async (page: Page, id: string) => {
-            await page.click('#more-button');
+            if (!await page.isVisible(`#${id}`)) {
+                await page.click('#more-button');
+            }
             await page.click(`#${id}`);
         };
         interface EditorOptions { font?: string; size?: number; wrap?: boolean; rtl?: boolean }
@@ -1230,41 +1232,56 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
-        test('the commands of the text are in the More menu on wide and narrow screens', async () => {
-            for (const width of [360, 960, 961, 1200]) {
-                const page = await openApp(server.url, { viewport: { width, height: 500 } });
-                const toolbar = await page.evaluate(() => ({
-                    visible: [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent).map((button) => button.id.replace('-button', '')),
-                    overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth
-                }));
-                const inline = width > 960 ? ['new', 'open', 'save', 'save-as', 'password', 'generator', 'export', 'lock', 'find', 'more', 'settings'] : ['new', 'open', 'save', 'lock', 'find', 'more', 'settings'];
-                assert.deepEqual(toolbar, { visible: inline, overflow: false }, `${width}`);
-                await page.click('#more-button');
-                const menu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(innerWidth > 960 ? '#edit-menu button' : '#more-menu button')].filter((button) => button.offsetParent).map((button) => {
-                    const box = button.getBoundingClientRect();
-                    return [button.id.replace('-button', ''), box.left >= 0 && box.right <= innerWidth];
-                }));
-                const names = ['undo', 'redo', 'date', 'read-only'];
-                assert.deepEqual(menu, [...(width > 960 ? [] : ['save-as', 'password', 'generator', 'export']), ...names].map((name) => [name, true]), `${width}`);
-                if (width > 960) {
-                    const [button, first] = await page.evaluate(() => ['#more-button', '#edit-menu'].map((selector) => document.querySelector(selector)!.getBoundingClientRect().left));
-                    assert.ok(Math.abs(button - first) < 180, `the menu must be next to its button: ${button} ${first}`);
+        test('only the commands that do not fit in the toolbar are in the More menu', async () => {
+            const rare = ['save-as', 'password', 'generator', 'export', 'undo', 'redo', 'date', 'read-only'];
+            const page = await openApp(server.url, { viewport: { width: 1980, height: 600 } });
+            const getState = () => page.evaluate(() => {
+                const getNames = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => button.offsetParent).map((button) => button.id.replace('-button', ''));
+                const toolbar = document.querySelector<HTMLElement>('#toolbar')!;
+                const buttons = [...toolbar.querySelectorAll<HTMLElement>(':scope > button')].filter((button) => button.offsetParent);
+                const boxes = buttons.map((button) => button.getBoundingClientRect());
+                return {
+                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button')].map((button) => button.id.replace('-button', '')),
+                    overflow: toolbar.scrollWidth - innerWidth,
+                    hasNames: buttons.every((button) => button.querySelector('span')!.offsetWidth > 20),
+                    gaps: boxes.slice(1, -1).map((box, index) => Math.round(box.left - boxes[index]!.right)),
+                    free: boxes.at(-1)!.left - boxes.at(-2)!.right,
+                    smallest: Math.min(...boxes.map((box) => box.width))
+                };
+            });
+            const counts: number[] = [];
+            for (const width of [1980, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 641, 640, 393, 360, 1980]) {
+                await page.setViewportSize({ width, height: 600 });
+                await page.waitForFunction((width) => innerWidth === width, width);
+                await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))); // the size is observed after the layout
+                const state = await getState();
+                const shown = rare.length - state.menu.length;
+                counts.push(shown);
+                assert.deepEqual(state.menu, rare.slice(shown), `${width}`);
+                assert.deepEqual(state.toolbar, ['new', 'open', 'save', ...rare.slice(0, shown), 'lock', 'find', ...(shown < rare.length ? ['more'] : []), 'settings'], `${width}`);
+                assert.equal(state.overflow, 0, `${width}`);
+                assert.ok(state.smallest >= 40, `${width}`);
+                assert.equal(state.hasNames, width > 640, `${width}`);
+                assert.ok(state.gaps.every((gap) => gap === 0), `${width}: ${state.gaps}`);
+                if (width > 640 && shown < rare.length) {
+                    assert.ok(state.free < 170, `${width}: there is space for one more command: ${state.free}`); // the widest one is Insert Date Time
                 }
-                await page.keyboard.press('Escape');
-                assert.equal(await page.isVisible('#undo-button'), false);
-                await close(page);
+                if (shown < rare.length) {
+                    await page.click('#more-button');
+                    const [button, menu] = await page.evaluate(() => ['#more-button', '#more-menu'].map((selector) => document.querySelector(selector)!.getBoundingClientRect().toJSON()));
+                    assert.ok(menu.left <= button.left + 1 && menu.right >= button.right && menu.left >= 0 && menu.right <= width, `the menu must be under its button: ${JSON.stringify([button, menu])}`);
+                    await page.keyboard.press('Escape');
+                    assert.equal(await page.isVisible('#read-only-button'), false);
+                    await page.click('#more-button');
+                    await page.click('#find-button');
+                    assert.equal(await page.isVisible('#read-only-button'), false, 'another button closes the menu');
+                    await page.click('#find-close');
+                }
             }
-            // Everything is in the toolbar if there is enough space
-            for (const width of [1400, 1980]) {
-                const page = await openApp(server.url, { viewport: { width, height: 700 } });
-                const buttons = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent).map((button) => ({ id: button.id.replace('-button', ''), top: button.offsetTop, right: button.getBoundingClientRect().right })));
-                assert.deepEqual(buttons.map(({ id }) => id), ['new', 'open', 'save', 'save-as', 'password', 'generator', 'export', 'undo', 'redo', 'date', 'read-only', 'lock', 'find', 'settings']);
-                assert.ok(buttons.every(({ top, right }, index) => top === buttons[0]!.top && right <= (buttons[index + 1]?.right ?? width)), JSON.stringify(buttons));
-                assert.equal(await page.evaluate(() => document.querySelector('#toolbar')!.scrollWidth), width);
-                await page.click('#read-only-button');
-                assert.equal(await page.getAttribute('#read-only-button', 'aria-pressed'), 'true');
-                await close(page);
-            }
+            assert.deepEqual([counts[0], counts[1], counts.at(-1)], [8, 8, 8]);
+            assert.ok(counts.slice(1, 10).every((count, index) => count <= counts[index]!), `${counts}`);
+            assert.deepEqual(counts.slice(10, 13), [0, 0, 0], 'a phone has only the main commands');
+            await close(page);
         });
 
         test('keeps iPhone from enlarging the page for small text, but not a page that is enlarged by the user', async () => {
