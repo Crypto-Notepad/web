@@ -18,3 +18,12 @@ export function save(name: string, value: string): boolean {
         return false;
     }
 }
+
+/** Returns the setting to its default value */
+export function remove(name: string): void {
+    try {
+        localStorage.removeItem(prefix + name);
+    } catch {
+        // the storage is blocked, so there is nothing to remove
+    }
+}
