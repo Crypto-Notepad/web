@@ -961,7 +961,6 @@ export function testApp(engine: BrowserType): void {
             const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
             await page.click('#settings-button');
             assert.deepEqual(await values(), ['mono', '24', false, true]);
-            await page.click('#about-tab');
             await page.click('#reset-settings');
             assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
             await page.click('#message-dialog button:not(.primary)'); // Cancel
@@ -1296,7 +1295,7 @@ export function testApp(engine: BrowserType): void {
             const tabs = {
                 general: ['Theme', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading'],
                 security: ['Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.', 'Keep unsaved changes'],
-                about: [`Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now', 'Reset to Defaults']
+                about: [`Crypto Notepad Web ${version}`, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
                 const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 800 });
@@ -1313,12 +1312,13 @@ export function testApp(engine: BrowserType): void {
                             selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.textContent),
                             width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, scrolled: dialog.scrollHeight - dialog.clientHeight,
                             closeShown: close.top >= 0 && close.bottom <= innerHeight,
+                            resetShown: isShown(dialog.querySelector('#reset-settings')!) && dialog.querySelector('#reset-settings')!.getBoundingClientRect().top === close.top,
                             small: [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button')].filter((element) => isShown(element) && (element.closest('label') ?? element).getBoundingClientRect().height < 36).map((element) => element.id),
                             height: dialog.offsetHeight
                         };
                     });
                     heights.add(state.height);
-                    assert.deepEqual({ ...state, height: 0 }, { texts, selected: [name[0]!.toUpperCase() + name.slice(1)], width: viewport.width, wider: 0, scrolled: 0, closeShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
+                    assert.deepEqual({ ...state, height: 0 }, { texts, selected: [name[0]!.toUpperCase() + name.slice(1)], width: viewport.width, wider: 0, scrolled: 0, closeShown: true, resetShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
                 }
                 assert.equal(heights.size, 1, 'the window must not jump');
 
@@ -1327,7 +1327,7 @@ export function testApp(engine: BrowserType): void {
                 await page.keyboard.press('ArrowRight');
                 assert.equal(await page.evaluate(() => document.activeElement!.id), 'general-tab');
                 assert.equal(await page.isVisible('#theme-select'), true);
-                assert.equal(await page.isVisible('#reset-settings'), false);
+                assert.equal(await page.isVisible('#check-button'), false);
                 await page.keyboard.press('ArrowLeft');
                 assert.equal(await page.evaluate(() => document.activeElement!.id), 'about-tab');
                 await page.click('#settings-dialog .cancel');

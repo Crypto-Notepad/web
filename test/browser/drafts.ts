@@ -478,7 +478,6 @@ export function testDrafts(engine: BrowserType): void {
             await pause(page);
             await waitForCopy(page, secret);
             await page.click('#settings-button');
-            await page.click('#about-tab');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForTimeout(300);
@@ -506,7 +505,6 @@ export function testDrafts(engine: BrowserType): void {
             await page.click('#settings-button');
             await page.click('#security-tab');
             await page.uncheck('#keep-changes');
-            await page.click('#about-tab');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
