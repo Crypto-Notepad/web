@@ -17,7 +17,8 @@
     <header>
         <img src="{{icon}}" width="24" height="24" alt="">
         <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
-        <span class="tag">{{stage}}</span>
+        <span class="tag">v{{version}}</span>
+        <span id="read-only-tag" class="tag" hidden>Read-Only</span>
     </header>
 
     <div id="toolbar" role="toolbar" aria-label="Commands">
@@ -29,6 +30,12 @@
             <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
             <button type="button" id="generator-button" title="Password Generator (Ctrl+P)">{{PasswordGenerator}}<span>Generator</span></button>
             <button type="button" id="export-button" title="Export to a text file (not encrypted)">{{Export}}<span>Export</span></button>
+            <div id="edit-menu" role="group" aria-label="Text">
+                <button type="button" id="undo-button" title="Undo (Ctrl+Z)">{{Undo}}<span>Undo</span></button>
+                <button type="button" id="redo-button" title="Redo (Ctrl+Y)">{{Redo}}<span>Redo</span></button>
+                <button type="button" id="date-button" title="Insert Date Time">{{DateTime}}<span>Insert Date Time</span></button>
+                <button type="button" id="read-only-button" title="Read-Only" aria-pressed="false">{{ReadOnly}}<span>Read-Only</span></button>
+            </div>
         </div>
         <button type="button" id="lock-button" title="Lock">{{Lock}}<span>Lock</span></button>
         <button type="button" id="find-button" title="Find (Ctrl+F)">{{Find}}<span>Find</span></button>
@@ -192,34 +199,47 @@
                     <option value="dark">Dark</option>
                 </select>
             </label>
-            <section id="security-settings">
+            <section class="group" id="editor-settings">
+                <h3>Editor</h3>
+                <label class="field">
+                    <span>Font</span>
+                    <select id="editor-font"></select>
+                </label>
+                <label class="field">
+                    <span>Font size</span>
+                    <select id="editor-size"></select>
+                </label>
+                <label class="check"><input type="checkbox" id="editor-wrap"><span>Word Wrap</span></label>
+                <label class="check"><input type="checkbox" id="editor-rtl"><span>Right-to-Left Reading</span></label>
+            </section>
+            <section class="group" id="security-settings">
                 <h3>Security</h3>
                 <label class="field">
-                    <span>Lock when idle</span>
+                    <span>Auto lock</span>
                     <select id="lock-idle"></select>
                 </label>
                 <label class="field">
                     <span>Lock in the background</span>
                     <select id="lock-hidden"></select>
                 </label>
-                <label class="check"><input type="checkbox" id="hide-text"><span>Hide the text in the background</span></label>
+                <label class="check"><input type="checkbox" id="hide-text"><span>Hide text in the background</span></label>
                 <label class="field">
-                    <span>Clear the clipboard after</span>
+                    <span>Clear the clipboard</span>
                     <select id="clipboard-clear"></select>
                 </label>
-                <p class="hint">The clipboard is cleared only while this page is open. In the background it waits until you return.</p>
+                <p class="hint">The clipboard is cleared only while the page is open.</p>
             </section>
-            <section id="install" hidden>
+            <section class="group" id="install" hidden>
                 <h3>Install</h3>
-                <p id="install-text" class="hint"></p>
+                <p id="install-text" class="hint" hidden></p>
                 <div class="buttons" id="install-buttons" hidden>
-                    <button type="button" id="install-app-button" class="primary">Install</button>
+                    <button type="button" id="install-app-button">Install the app</button>
                 </div>
             </section>
-            <section id="updates">
+            <section class="group" id="updates">
                 <h3>Updates</h3>
                 <label class="check"><input type="checkbox" id="check-updates"><span>Check for new versions once a day</span></label>
-                <p class="hint">The app never connects to anything by itself. If you turn it on or press the button, it asks <span id="check-address"></span> for the number of the latest version. Nothing about you or your notes is sent.</p>
+                <p class="hint">Only the version number is requested. Nothing about you is sent.</p>
                 <p id="update-state" role="status"></p>
                 <ul id="update-changes"></ul>
                 <p id="update-help" hidden><span id="update-advice"></span> <a id="update-link" target="_blank" rel="noopener noreferrer"></a><br><span id="update-checksum"></span></p>
@@ -228,20 +248,21 @@
                     <button type="button" id="install-button" class="primary" hidden>Update</button>
                 </div>
             </section>
-            <h3>About</h3>
-            <p>Crypto Notepad for browsers, version {{version}}. This is an early version for testing: keep copies of important notes.</p>
-            <ul>
-                <li>Notes, passwords and key files never leave this device.</li>
-                <li>Files are the same as in Crypto Notepad for Windows 2.0.0 and later.</li>
-                <li id="download-note">This browser can't change files, so every saved note is downloaded as a new file.</li>
-                <li>Text that is not saved is lost when the page is closed. Phones can close a page by themselves when you switch to another app.</li>
-                <li>It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password.</li>
-            </ul>
-            <p class="links">
-                <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
-                <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
-                <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
-            </p>
+            <section class="group">
+                <h3>About</h3>
+                <p>Crypto Notepad Web {{version}}</p>
+                <p class="links">
+                    <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
+                    <a href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                    <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
+                    <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
+                </p>
+            </section>
+            <section class="group">
+                <div class="buttons">
+                    <button type="button" id="reset-settings">Reset to Defaults</button>
+                </div>
+            </section>
             <div class="buttons">
                 <button type="button" class="cancel primary">Close</button>
             </div>

@@ -2,11 +2,15 @@ import { startAutoLock } from './auto-lock.ts';
 import { startClipboardClear } from './clipboard-clear.ts';
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
+import { explainDownload } from './download-info.ts';
+import { isReadOnly, refreshEditorCommands, startEditorCommands } from './editor-commands.ts';
+import { startEditorOptions } from './editor-options.ts';
 import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
 import { startLockSettings } from './lock-settings.ts';
+import { startSettingsReset } from './settings-reset.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
@@ -114,9 +118,10 @@ function update(): void {
     buttons.password.disabled ||= locked !== null || note.password === null;
     buttons.lock.disabled ||= locked !== null;
     buttons.export.disabled ||= locked !== null;
-    editor.readOnly = isBusy;
+    editor.readOnly = isBusy || isReadOnly();
     editor.hidden = locked !== null;
     lockPanel.form.hidden = locked === null;
+    refreshEditorCommands(isBusy, locked !== null);
     refreshFind();
 }
 
@@ -350,6 +355,10 @@ async function save(asNewFile = false): Promise<boolean> {
         update(); // the mark of the changes must not stay while the reminder is shown
         await ask(`The note is saved, but "${textFileName}" is still not encrypted. Delete it when you don't need it.`, 'OK');
     }
+    if (state === 'Downloaded') {
+        update();
+        await explainDownload();
+    }
     return true;
 }
 
@@ -508,7 +517,6 @@ function addEventListeners(): void {
     get('#settings-button').addEventListener('click', () => settingsDialog.showModal());
     get('.cancel', settingsDialog).addEventListener('click', () => settingsDialog.close());
     get('form', settingsDialog).addEventListener('submit', (event) => event.preventDefault());
-    get('#download-note').hidden = canSaveToSameFile;
     get('#single-file-link').hidden = IS_SINGLE_FILE;
 
     const viewport = window.visualViewport;
@@ -538,7 +546,10 @@ function start(): void {
     addEventListeners();
     startGenerator(() => !isBusy);
     startMoreMenu();
+    startEditorOptions();
+    startEditorCommands(() => editor, update);
     startLockSettings();
+    startSettingsReset();
     startClipboardClear(setState);
     startAutoLock({
         getState: () => locked || note.password === null && editor.value === '' ? 'nothing' : note.password === null ? 'no-password' : 'ready',

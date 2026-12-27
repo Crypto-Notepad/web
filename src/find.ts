@@ -1,4 +1,5 @@
 import { get } from './dialogs.ts';
+import { changeEvent } from './editor-settings.ts';
 import { type Box, TextMeasurer } from './measure.ts';
 import { count, find, isMatch, replaceAll, type SearchOptions } from './search.ts';
 
@@ -30,7 +31,7 @@ let session: Session | null = null;
 /** The last found match: it is shown with a mark, because the text field doesn't show its selection without the focus */
 let found: { start: number; end: number; boxes: Box[] } | null = null;
 /** The place where the text was scrolled to show the match */
-let scrolledTo = 0;
+let scrolledTo = { top: 0, left: 0 };
 let message = '';
 let wrapNote = '';
 let timer = 0;
@@ -229,17 +230,23 @@ function bind(editor: HTMLTextAreaElement): Session {
     editor.addEventListener('blur', redraw, { signal });
     // The marks are not moved with the text, browsers show it with a delay. They are hidden if the user scrolls the text
     editor.addEventListener('scroll', () => {
-        if (session && editor.scrollTop !== scrolledTo) {
+        if (session && (Math.abs(editor.scrollTop - scrolledTo.top) > 1 || Math.abs(editor.scrollLeft - scrolledTo.left) > 1)) {
             session.layer.hidden = true;
         }
     }, { signal });
-    const observer = new ResizeObserver(() => {
+    const measureAgain = (reveal: boolean) => {
         if (session && found) {
             found.boxes = session.measurer.measure(found.start, found.end);
+            if (reveal) {
+                revealBoxes(editor, found.boxes);
+            }
             redraw();
         }
-    });
+    };
+    const observer = new ResizeObserver(() => measureAgain(false));
     observer.observe(editor);
+    // The size, the font, word wrap and the direction of the text change the places of the lines, and the match has to stay in view
+    document.addEventListener(changeEvent, () => measureAgain(true), { signal });
     return { editor, measurer: new TextMeasurer(editor), layer, marks, stop, observer };
 }
 
@@ -276,15 +283,8 @@ function drawMarks(): void {
     marks.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
 }
 
-/** Selects the match, and scrolls the text so that it can be seen even if the focus is in the panel */
-function showMatch(start: number, end: number): void {
-    if (!session) {
-        return;
-    }
-    const { editor, measurer } = session;
-    editor.setSelectionRange(start, end);
-    const boxes = measurer.measure(start, end);
-    found = { start, end, boxes };
+/** Scrolls the text so that the match can be seen even if the focus is in the panel, if it is not seen yet */
+function revealBoxes(editor: HTMLTextAreaElement, boxes: Box[]): void {
     if (boxes.length > 0) {
         const top = boxes[0].top;
         const bottom = boxes[boxes.length - 1].bottom;
@@ -293,8 +293,31 @@ function showMatch(start: number, end: number): void {
             // In the middle if the match fits, otherwise its start is at the top
             editor.scrollTop = Math.max(0, bottom - top < editor.clientHeight - 2 * margin ? top - (editor.clientHeight - (bottom - top)) / 2 : top - margin);
         }
+        // Without word wrap the line can be wider than the field. The text starts at the right in the reading from right to left, where the scroll is below zero
+        if (editor.scrollWidth > editor.clientWidth) {
+            const left = Math.min(...boxes.map((box) => box.left));
+            const right = Math.max(...boxes.map((box) => box.right));
+            const sideMargin = Math.min(editor.clientWidth / 6, 40);
+            if (left < editor.scrollLeft + sideMargin || right > editor.scrollLeft + editor.clientWidth - sideMargin) {
+                const fits = right - left < editor.clientWidth - 2 * sideMargin;
+                const isRightToLeft = getComputedStyle(editor).direction === 'rtl';
+                editor.scrollLeft = fits ? (left + right - editor.clientWidth) / 2 : isRightToLeft ? right - editor.clientWidth + sideMargin : left - sideMargin;
+            }
+        }
     }
-    scrolledTo = editor.scrollTop;
+    scrolledTo = { top: editor.scrollTop, left: editor.scrollLeft };
+}
+
+/** Selects the match, and scrolls the text so that it can be seen */
+function showMatch(start: number, end: number): void {
+    if (!session) {
+        return;
+    }
+    const { editor, measurer } = session;
+    editor.setSelectionRange(start, end);
+    const boxes = measurer.measure(start, end);
+    found = { start, end, boxes };
+    revealBoxes(editor, boxes);
     session.layer.hidden = document.activeElement === editor;
     if (!session.layer.hidden) {
         drawMarks();
@@ -349,7 +372,7 @@ function setWholeText(editor: HTMLTextAreaElement, text: string, caret: number):
 }
 
 /** Undoes or redoes a big replacement, if the text is as it was after it. Returns false if the browser has to do it */
-function restoreText(editor: HTMLTextAreaElement, undo: boolean): boolean {
+export function restoreText(editor: HTMLTextAreaElement, undo: boolean): boolean {
     const rewrite = rewrites.get(editor);
     if (!rewrite || editor.value !== (undo ? rewrite.after : rewrite.before)) {
         return false;
@@ -361,6 +384,9 @@ function restoreText(editor: HTMLTextAreaElement, undo: boolean): boolean {
 // The browser can't be asked: it has no history for the text that was replaced, and the history of the other fields can be used instead
 function handleHistory(event: Event): void {
     const editor = event.currentTarget as HTMLTextAreaElement;
+    if (editor.readOnly) {
+        return;
+    }
     let isUndo: boolean | null = null;
     if (event instanceof InputEvent && event.type === 'beforeinput') {
         isUndo = event.inputType === 'historyUndo' ? true : event.inputType === 'historyRedo' ? false : null;

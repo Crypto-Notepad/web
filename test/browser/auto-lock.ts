@@ -96,7 +96,7 @@ export function testAutoLock(engine: BrowserType): void {
         const waitLocked = (page: Page) => page.waitForSelector('#lock-panel');
         const getWrites = (page: Page) => page.evaluate(() => (window as any).writes as string[]);
         const isCovered = (page: Page) => page.evaluate(() => document.documentElement.dataset.concealed ?? null);
-        const editorOpacity = (page: Page) => page.evaluate(() => getComputedStyle(document.querySelector('#editor')!).opacity);
+        const editorOpacity = (page: Page) => page.evaluate(() => getComputedStyle(document.querySelector('main')!).opacity);
 
         async function unlock(page: Page) {
             await page.fill('#lock-panel [name=password]', password);
@@ -139,7 +139,7 @@ export function testAutoLock(engine: BrowserType): void {
             await page.fill('#editor', secret);
             const clock = page.context().clock;
             await clock.fastForward(50_000);
-            await page.keyboard.press('a'); // the time starts again
+            await page.mouse.move(100, 100); // the time starts again
             await clock.fastForward(50_000);
             assert.equal(await isLocked(page), false);
             await clock.fastForward(20_000);
@@ -200,7 +200,7 @@ export function testAutoLock(engine: BrowserType): void {
                     // This listener works after the one of the app, before the page is painted
                     const seen: (string | null)[] = [];
                     Object.assign(window, { seen });
-                    document.addEventListener('visibilitychange', () => seen.push(`${document.documentElement.dataset.concealed ?? null}:${getComputedStyle(document.querySelector('#editor')!).opacity}`));
+                    document.addEventListener('visibilitychange', () => seen.push(`${document.documentElement.dataset.concealed ?? null}:${getComputedStyle(document.querySelector('main')!).opacity}`));
                 });
                 await setHidden(page, true);
                 await page.context().clock.setSystemTime(Date.now() + 10 * 60_000);
@@ -283,7 +283,7 @@ export function testAutoLock(engine: BrowserType): void {
             const page = await openApp({ idle: '1' });
             await openNote(page);
             await page.fill('#editor', secret);
-            await page.evaluate(() => { Object.assign(window, { Worker: function () { throw new Error('No workers'); } }); });
+            await page.evaluate(() => { Object.assign(window, { realWorker: Worker, Worker: function () { throw new Error('No workers'); } }); });
             const clock = page.context().clock;
             await clock.fastForward(70_000);
             await page.waitForSelector('#message-dialog[open]');
@@ -295,7 +295,7 @@ export function testAutoLock(engine: BrowserType): void {
             assert.equal(await page.isEnabled('#lock-button'), true, 'the commands work again');
             await clock.fastForward(30_000);
             assert.equal(await page.locator('dialog[open]').count(), 0, 'the next try is later');
-            await page.evaluate(() => { Reflect.deleteProperty(window, 'Worker'); });
+            await page.evaluate(() => { Object.assign(window, { Worker: (window as any).realWorker }); });
             await clock.fastForward(120_000);
             await waitLocked(page);
             await unlock(page);
@@ -338,6 +338,37 @@ export function testAutoLock(engine: BrowserType): void {
             assert.equal(await page.inputValue('#lock-hidden'), 'off');
             assert.equal(await page.inputValue('#clipboard-clear'), '0');
             assert.equal(await page.isChecked('#hide-text'), true);
+            await close(page);
+        });
+
+        test('Reset to Defaults returns all settings after a question, and does not touch the note', async () => {
+            const page = await openApp();
+            await page.fill('#editor', secret);
+            await page.click('#settings-button');
+            await page.selectOption('#theme-select', 'dark');
+            await page.selectOption('#lock-idle', '15');
+            await page.selectOption('#lock-hidden', '60');
+            await page.selectOption('#clipboard-clear', '30');
+            await page.uncheck('#hide-text');
+            await page.check('#check-updates');
+            await page.evaluate(() => localStorage.setItem('crypto-notepad-generator', '{"length":40}'));
+            await page.click('#reset-settings');
+            assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
+            await page.click('#message-dialog button:not(.primary)');
+            assert.equal(await page.inputValue('#lock-idle'), '15');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#lock-idle')!.value === '0');
+            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#theme-select, #lock-idle, #lock-hidden, #clipboard-clear')].map((select) => select.value)), ['system', '0', 'off', '0']);
+            assert.equal(await page.isChecked('#hide-text'), true);
+            assert.equal(await page.isChecked('#check-updates'), false);
+            assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+            // Only the answer about the updates stays, so the question of the first start is not asked again
+            assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).sort()), ['crypto-notepad-check-updates']);
+            assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-check-updates')), 'no');
+            await page.click('#settings-dialog .cancel');
+            assert.equal(await page.inputValue('#editor'), secret);
+            assert.equal(await page.isVisible('#changed-mark'), true);
             await close(page);
         });
 
