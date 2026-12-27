@@ -540,6 +540,369 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        /** Puts the text in the editor as if it was typed, without the focus in it */
+        async function setText(page: Page, value: string, selection = 0) {
+            await page.evaluate(([value, selection]) => {
+                const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                editor.value = value;
+                editor.dispatchEvent(new Event('input', { bubbles: true }));
+                editor.setSelectionRange(selection, selection);
+                editor.scrollTop = 0;
+            }, [value, selection] as const);
+        }
+        const isApple = (page: Page) => page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+        const openReplace = async (page: Page) => page.keyboard.press(await isApple(page) ? 'Meta+Alt+f' : 'Control+h');
+        const getStatus = (page: Page) => page.textContent('#find-status');
+        const getSelection = (page: Page) => page.evaluate(() => {
+            const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+            return `${editor.value.slice(editor.selectionStart, editor.selectionEnd)}@${editor.selectionStart}`;
+        });
+        const getFocus = (page: Page) => page.evaluate(() => document.activeElement?.id);
+        const isOpenPanel = (page: Page) => page.isVisible('#find-panel');
+        const waitForStatus = (page: Page, status: string) => page.waitForFunction((status) => document.querySelector('#find-status')!.textContent === status, status);
+
+        test('finds text from the cursor and goes around', async () => {
+            const page = await openApp();
+            await setText(page, 'Ab ab AB\nабв Абв\nab', 3);
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await getFocus(page), 'find-input');
+            await page.keyboard.type('ab');
+            await waitForStatus(page, '4 matches');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'ab@3', 'the match after the cursor is found first');
+            assert.equal(await getStatus(page), '2 of 4');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'AB@6');
+            await page.keyboard.press('Shift+Enter');
+            assert.equal(await getSelection(page), 'ab@3');
+            await page.keyboard.press('F3');
+            await page.keyboard.press('F3');
+            await page.keyboard.press('F3');
+            assert.equal(await getSelection(page), 'Ab@0');
+            assert.equal(await getStatus(page), '1 of 4, from the start');
+            await page.keyboard.press('Shift+F3');
+            assert.equal(await getSelection(page), 'ab@17');
+            assert.equal(await getStatus(page), '4 of 4, from the end');
+            assert.equal(await getFocus(page), 'find-input', 'the focus stays in the field');
+            await page.fill('#find-input', 'абв');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'абв@9');
+            await page.check('#find-case');
+            await waitForStatus(page, '1 match');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'абв@9');
+            await page.fill('#find-input', 'Абв');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'Абв@13');
+            await page.fill('#find-input', 'xyz');
+            await page.keyboard.press('Enter');
+            await waitForStatus(page, 'Not found');
+            assert.equal(await page.getAttribute('#find-status', 'class'), 'warning');
+            await close(page);
+        });
+
+        test('finds whole words of any alphabet', async () => {
+            const page = await openApp();
+            await setText(page, 'кіт коти кітка, кіт_ кіт.');
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.type('КІТ');
+            await page.check('#find-word');
+            await waitForStatus(page, '2 matches');
+            await page.keyboard.press('F3');
+            assert.equal(await getSelection(page), 'кіт@0');
+            await page.keyboard.press('F3');
+            assert.equal(await getSelection(page), 'кіт@21');
+            await close(page);
+        });
+
+        test('opens and closes the panel', async () => {
+            const page = await openApp();
+            await page.fill('#editor', 'some text');
+            await page.locator('#editor').selectText();
+            assert.equal(await isOpenPanel(page), false);
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await page.inputValue('#find-input'), 'some text', 'the selected text is the query');
+            assert.equal(await page.isVisible('#replace-row'), false);
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await isOpenPanel(page), false, 'the same command closes the panel');
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await page.inputValue('#find-input'), '', 'the query is not kept');
+            await openReplace(page);
+            assert.equal(await page.isVisible('#replace-row'), true);
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await page.isVisible('#replace-row'), false);
+            assert.equal(await isOpenPanel(page), true);
+            await page.keyboard.type('some');
+            await page.keyboard.press('Escape');
+            assert.equal(await isOpenPanel(page), false);
+            assert.equal(await getFocus(page), 'editor');
+            // F3 opens the panel, there is nothing to find yet
+            await page.keyboard.press('F3');
+            assert.equal(await isOpenPanel(page), true);
+            assert.equal(await page.inputValue('#find-input'), '');
+            await page.click('#find-close');
+            assert.equal(await isOpenPanel(page), false);
+            await page.click('#find-button');
+            assert.equal(await isOpenPanel(page), true);
+            assert.equal(await getFocus(page), 'find-input');
+            await page.click('#find-button');
+            assert.equal(await isOpenPanel(page), false);
+            await page.click('#find-button');
+            await page.click('#replace-toggle');
+            assert.equal(await page.isVisible('#replace-row'), true);
+            await close(page);
+        });
+
+        test('uses the shortcuts of a Mac', async () => {
+            const page = await openApp();
+            await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+            await page.reload();
+            await page.keyboard.press('Control+f');
+            await page.keyboard.press('Control+h');
+            assert.equal(await isOpenPanel(page), false, 'Ctrl+F and Ctrl+H are used in text fields of a Mac');
+            await page.keyboard.press('Meta+f');
+            assert.equal(await isOpenPanel(page), true);
+            assert.equal(await page.isVisible('#replace-row'), false);
+            await page.keyboard.press('Meta+Alt+f');
+            assert.equal(await page.isVisible('#replace-row'), true);
+            await close(page);
+        });
+
+        /** Paragraphs of different length, so lines are wrapped differently */
+        const wrapped = Array.from({ length: 60 }, (_, i) => `Paragraph ${i}: ${'lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(1 + i % 4)}${i % 10 === 0 ? `TOKEN${i} here` : ''}`).join('\n');
+
+        for (const { name, viewport } of [{ name: 'a computer', viewport: { width: 1000, height: 600 } }, { name: 'a phone', viewport: { width: 360, height: 420 } }]) {
+            test(`shows the found text with wrapped lines on ${name}`, async () => {
+                const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 500 });
+                await setText(page, wrapped);
+                await page.keyboard.press('ControlOrMeta+f');
+                for (const token of ['TOKEN30', 'TOKEN50', 'TOKEN0', 'TOKEN20', 'TOKEN10', 'TOKEN40']) {
+                    await page.fill('#find-input', token);
+                    await page.keyboard.press('Enter');
+                    const view = await page.evaluate(() => {
+                        const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
+                        const area = editor.getBoundingClientRect();
+                        const marks = [...document.querySelectorAll('#find-layer div div')].map((mark) => mark.getBoundingClientRect());
+                        return {
+                            top: area.top, bottom: area.bottom, marks, scrollTop: editor.scrollTop, focus: document.activeElement?.id, selection: editor.value.slice(editor.selectionStart, editor.selectionEnd),
+                            // The hidden copy has to wrap lines as the editor does
+                            copyHeight: document.querySelector('#find-mirror')!.scrollHeight, height: editor.scrollHeight, lineHeight: parseFloat(getComputedStyle(editor).lineHeight)
+                        };
+                    });
+                    assert.equal(view.selection, token);
+                    assert.equal(view.focus, 'find-input');
+                    assert.equal(view.copyHeight, view.height, token);
+                    assert.ok(view.marks.length >= 1, token);
+                    for (const mark of view.marks) {
+                        assert.ok(mark.top >= view.top - 1 && mark.bottom <= view.bottom + 1, `${token} is visible: ${mark.top}-${mark.bottom} in ${view.top}-${view.bottom}`);
+                        assert.ok(mark.height > 12 && mark.height <= view.lineHeight + 1, token);
+                    }
+                    // The mark is at the line of the text: the lines start at the top of the field and are as high as the line
+                    const offset = (view.marks[0].top + view.marks[0].height / 2 - view.top + view.scrollTop - 10) / view.lineHeight;
+                    assert.ok(Math.abs(offset - Math.floor(offset) - 0.5) < 0.3, `${token} is on a line: ${offset}`); // the height of a line is not exact
+                }
+                await close(page);
+            });
+        }
+
+        test('shows the found text again after another field had the focus', async () => {
+            const page = await openApp();
+            await setText(page, wrapped);
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.type('TOKEN40');
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator('#find-layer div div').count(), 1);
+            await page.click('#editor', { position: { x: 20, y: 20 } });
+            assert.equal(await page.isVisible('#find-layer'), false, 'the selection of the editor is shown by the browser');
+            await page.click('#find-input');
+            assert.equal(await page.locator('#find-layer div div').count(), 1);
+            await page.locator('#editor').press('End');
+            await page.locator('#editor').pressSequentially('!');
+            assert.equal(await page.isVisible('#find-layer'), false, 'the text has changed');
+            await page.fill('#find-input', 'TOKEN20');
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator('#find-layer div div').count(), 1);
+            await page.evaluate(() => { document.querySelector('#editor')!.scrollTop += 300; });
+            await page.waitForFunction(() => document.querySelector<HTMLElement>('#find-layer')!.hidden);
+            await close(page);
+        });
+
+        async function openNote(page: Page, noteText: string) {
+            await open(page, referenceEncrypt(noteText, password, null), password);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+        }
+
+        test('replaces one match and all, and undoes it', async () => {
+            const page = await openApp();
+            await openNote(page, 'one two one\ntwo one');
+            await openReplace(page);
+            await page.keyboard.type('ONE');
+            await page.fill('#replace-input', 'a<b');
+            await page.click('#replace-button');
+            assert.equal(await getSelection(page), 'one@0', 'the first click finds the match');
+            assert.equal(await getText(page), 'one two one\ntwo one');
+            assert.equal(await isChanged(page), false);
+            await page.click('#replace-button');
+            assert.equal(await getText(page), 'a<b two one\ntwo one');
+            assert.equal(await getSelection(page), 'one@8');
+            assert.equal(await getStatus(page), '1 of 2');
+            assert.equal(await isChanged(page), true);
+            assert.equal(await getFocus(page), 'editor');
+            await page.keyboard.press('ControlOrMeta+z');
+            assert.equal(await getText(page), 'one two one\ntwo one');
+            assert.equal(await isChanged(page), false);
+            await page.fill('#find-input', 'ONE'); // WebKit undoes the typing in the fields too
+            await page.fill('#replace-input', '');
+            await page.click('#replace-all-button');
+            assert.equal(await getText(page), ' two \ntwo ');
+            assert.equal(await getStatus(page), 'Replaced: 3');
+            assert.equal(await isChanged(page), true);
+            assert.equal(await getFocus(page), 'editor');
+            await page.keyboard.press('ControlOrMeta+z');
+            assert.equal(await getText(page), 'one two one\ntwo one');
+            assert.equal(await isChanged(page), false);
+            // Enter in the field of the replacement replaces the match and keeps the focus
+            await page.fill('#find-input', 'two');
+            await page.fill('#replace-input', 'X');
+            await page.keyboard.press('Enter');
+            assert.equal(await getSelection(page), 'two@4');
+            await page.keyboard.press('Enter');
+            assert.equal(await getText(page), 'one X one\ntwo one');
+            assert.equal(await getSelection(page), 'two@10');
+            assert.equal(await getFocus(page), 'replace-input');
+            await page.keyboard.press('Enter');
+            assert.equal(await getText(page), 'one X one\nX one');
+            assert.equal(await getStatus(page), 'No more matches');
+            await page.fill('#find-input', 'xyz');
+            await page.click('#replace-all-button');
+            assert.equal(await getStatus(page), 'Not found');
+            await close(page);
+        });
+
+        test('replaces in a big text and undoes it', async () => {
+            const page = await openApp();
+            const big = Array.from({ length: 3000 }, (_, i) => `line ${i} word and Word, and more words\n`).join('');
+            await openNote(page, big);
+            await openReplace(page);
+            await page.keyboard.type('word');
+            await page.check('#find-word');
+            await page.fill('#replace-input', 'слово');
+            await page.click('#replace-all-button');
+            const expected = big.replace(/\b(word|Word)\b/g, 'слово');
+            assert.equal(await getStatus(page), 'Replaced: 6000');
+            assert.equal(await getText(page), expected);
+            assert.equal(await isChanged(page), true);
+            await page.keyboard.press('ControlOrMeta+z');
+            assert.equal(await getText(page), big);
+            assert.equal(await isChanged(page), false);
+            await page.keyboard.press('ControlOrMeta+Shift+z');
+            assert.equal(await getText(page), expected);
+            await page.keyboard.press('ControlOrMeta+z');
+            assert.equal(await getText(page), big);
+            await close(page);
+        });
+
+        test('clears and closes the panel when the note is locked or another note is opened', async () => {
+            const page = await openApp();
+            await openNote(page, 'a secret text');
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.type('secret');
+            await page.keyboard.press('Enter');
+            await page.click('#lock-button');
+            await page.waitForSelector('#lock-panel');
+            assert.equal(await isOpenPanel(page), false);
+            assert.equal(await page.inputValue('#find-input', { timeout: 1000 }), '');
+            const traces = () => page.evaluate(() => document.documentElement.outerHTML.includes('secret') || document.querySelector('#find-mirror') !== null || document.querySelector('#find-layer') !== null);
+            assert.equal(await traces(), false);
+            assert.equal(await page.isDisabled('#find-button'), true);
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.press('F3');
+            assert.equal(await isOpenPanel(page), false);
+            await page.fill('#lock-panel [name=password]', password);
+            await page.keyboard.press('Enter');
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await isOpenPanel(page), false);
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(0, 0)); // the unlocked text has the old selection
+            await page.keyboard.press('ControlOrMeta+f');
+            assert.equal(await page.inputValue('#find-input'), '');
+            await page.keyboard.type('text');
+            await openReplace(page);
+            await page.fill('#replace-input', 'other');
+            await page.click('#new-button');
+            assert.equal(await isOpenPanel(page), false);
+            assert.equal(await page.inputValue('#find-input'), '');
+            assert.equal(await page.inputValue('#replace-input'), '');
+            assert.equal(await traces(), false);
+            await page.keyboard.press('ControlOrMeta+f');
+            await page.keyboard.type('text');
+            await openNote(page, 'other');
+            assert.equal(await isOpenPanel(page), false);
+            assert.equal(await page.inputValue('#find-input'), '');
+            await close(page);
+        });
+
+        test('does not replace while the note is busy', async () => {
+            const page = await openApp();
+            await setText(page, 'abc abc');
+            await openReplace(page);
+            await page.keyboard.type('abc');
+            await page.fill('#replace-input', 'x');
+            assert.equal(await page.isDisabled('#replace-all-button'), false);
+            await page.click('#save-button'); // asks for the password, the note is busy
+            await page.waitForSelector('#new-password-dialog');
+            assert.equal(await page.isDisabled('#replace-all-button'), true);
+            assert.equal(await page.isDisabled('#replace-button'), true);
+            assert.equal(await page.isDisabled('#replace-input'), true);
+            await page.click('#new-password-dialog .cancel');
+            await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#replace-all-button')!.disabled);
+            await page.click('#replace-all-button');
+            assert.equal(await getText(page), 'x x');
+            await page.evaluate(() => { document.querySelector<HTMLTextAreaElement>('#editor')!.readOnly = true; });
+            await page.keyboard.press('Escape');
+            await openReplace(page);
+            assert.equal(await isOpenPanel(page), false, 'Ctrl+H does nothing while the text is read-only');
+            await close(page);
+        });
+
+        test('leaves the place for the text on a phone with the keyboard', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 380 }, hasTouch: true, colorScheme: 'dark' });
+            await setText(page, wrapped);
+            await page.tap('#find-button');
+            await page.tap('#replace-toggle');
+            const layout = () => page.evaluate(() => {
+                const lineHeight = parseFloat(getComputedStyle(document.querySelector('#editor')!).lineHeight);
+                const outside = [...document.querySelectorAll('#toolbar button, #find-panel button, #find-panel input[type=text], #find-panel label')].filter((element) => (element as HTMLElement).offsetParent).filter((element) => {
+                    const box = element.getBoundingClientRect();
+                    return box.left < 0 || box.right > innerWidth || box.bottom > innerHeight || box.width < 30 || box.height < 30;
+                }).map((element) => element.id || element.textContent);
+                return { lines: document.querySelector('#editor')!.clientHeight / lineHeight, outside, width: document.documentElement.scrollWidth };
+            });
+            let result = await layout();
+            assert.deepEqual(result.outside, []);
+            assert.equal(result.width, 360);
+            assert.ok(result.lines >= 4, `${result.lines} lines`);
+            await page.tap('#replace-toggle');
+            result = await layout();
+            assert.ok(result.lines >= 6, `${result.lines} lines without the replacement`);
+            await page.fill('#find-input', 'TOKEN40');
+            await page.tap('#find-next');
+            assert.equal(await getSelection(page), 'TOKEN40@' + wrapped.indexOf('TOKEN40'));
+            assert.equal(await getFocus(page), 'find-input', 'the keyboard stays open');
+            await close(page);
+        });
+
+        test('the toolbar with the Find button fits at any width', async () => {
+            for (const width of [860, 861, 900, 1000]) {
+                const page = await openApp(server.url, { viewport: { width, height: 400 } });
+                const toolbar = await page.evaluate(() => {
+                    const buttons = [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent);
+                    return { overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth, highest: Math.max(...buttons.map((button) => button.getBoundingClientRect().height)), find: buttons.some((button) => button.id === 'find-button') };
+                });
+                assert.deepEqual(toolbar, { overflow: false, highest: width > 860 ? 40 : 44, find: true }, `${width}`);
+                await close(page);
+            }
+        });
+
         test('the page ends above the keyboard, and above the strip of other iPhone browsers', async () => {
             const userAgents = {
                 safari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',

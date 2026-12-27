@@ -154,6 +154,7 @@ h1 {
     border: 0;
     border-radius: 6px;
     background: none;
+    white-space: nowrap;
 }
 
 #toolbar button:disabled {
@@ -175,7 +176,7 @@ h1 {
     }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
     #toolbar {
         justify-content: space-between;
     }
@@ -249,6 +250,140 @@ main {
 ::placeholder {
     color: var(--soft);
     opacity: 1;
+}
+
+/* Find and replace */
+#find-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px;
+}
+
+.find-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.find-row input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+    font-size: 16px; /* iPhone enlarges the page if it is smaller */
+}
+
+.find-row input[type="text"]:focus {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: 0;
+}
+
+.find-row button {
+    flex: none;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--button);
+    font-size: 14px;
+}
+
+.find-row .find-toggle {
+    font-size: 16px;
+}
+
+.find-row button:disabled,
+.find-row input:disabled {
+    opacity: 0.5;
+}
+
+.find-row #find-close,
+.find-row .find-toggle {
+    border-color: transparent;
+    background: none;
+}
+
+.find-toggle.on {
+    transform: rotate(90deg);
+}
+
+#replace-row {
+    padding-left: 40px; /* under the field, not under the button */
+}
+
+.find-options {
+    font-size: 14px;
+}
+
+.find-options .check {
+    gap: 6px;
+    min-height: 32px;
+    margin: 0 6px 0 0;
+}
+
+.find-options .check input {
+    width: 18px;
+    height: 18px;
+}
+
+#find-status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--soft);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#find-status.warning {
+    color: var(--error);
+}
+
+@media (hover: hover) {
+    .find-row button:hover:enabled {
+        background: var(--button-hover);
+    }
+}
+
+/* The found text, because a text field doesn't show its selection while it doesn't have the focus */
+#find-layer {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#find-layer div {
+    position: absolute;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 38%, transparent);
+    outline: 1px solid var(--accent);
+}
+
+/* A hidden copy of the text, to measure where a part of it is. It has to wrap lines as the editor does */
+#find-measure {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#find-mirror {
+    padding: 10px 12px;
+    font-size: 16px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 8;
 }
 
 footer {

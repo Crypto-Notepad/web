@@ -325,7 +325,7 @@ export function testGenerator(engine: BrowserType): void {
         test('works on a computer', async () => {
             const page = await openApp({ viewport: { width: 1280, height: 720 } });
             assert.equal(await page.isVisible('#more-button'), false);
-            for (const button of ['new', 'open', 'save', 'save-as', 'password', 'generator', 'lock', 'settings']) {
+            for (const button of ['new', 'open', 'save', 'save-as', 'password', 'generator', 'lock', 'find', 'settings']) {
                 assert.equal(await page.isVisible(`#${button}-button`), true, button);
             }
             // Not while another window is open
@@ -341,7 +341,7 @@ export function testGenerator(engine: BrowserType): void {
                 const page = await openApp({ ...options, hasTouch: true });
                 const width = options.viewport.width;
                 const buttons = await page.$$eval('#toolbar > button, #toolbar > div > button', (items) => items.filter((item) => (item as HTMLElement).offsetParent).map((item) => item.getBoundingClientRect()));
-                assert.equal(buttons.length, 6);
+                assert.equal(buttons.length, 7);
                 assert.ok(buttons.every((box) => box.width >= 44 && box.height >= 44 && box.right <= width), JSON.stringify(buttons));
                 assert.equal(await page.evaluate(() => document.querySelector('#toolbar')!.scrollWidth), width);
                 assert.equal(await page.isVisible('#generator-button'), false);
