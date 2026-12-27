@@ -271,6 +271,8 @@ export function testApp(engine: BrowserType): void {
                 await page.click(`#${dialog}-dialog .cancel`);
             }
             await page.click('#settings-button');
+            // A list with the focus is opened by iPhone
+            assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2');
             await page.selectOption('#theme-select', 'light');
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
             await page.reload();

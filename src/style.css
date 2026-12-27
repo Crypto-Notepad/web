@@ -294,6 +294,11 @@ h2 {
     font-weight: 600;
 }
 
+/* It gets the focus when the settings are opened, otherwise iPhone opens the list of themes at once */
+h2:focus {
+    outline: 0;
+}
+
 h2 svg {
     width: 28px;
     height: 28px;
