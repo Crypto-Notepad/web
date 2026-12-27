@@ -2,6 +2,8 @@
 
 ## 0.9.0-beta
 
+* Password generator, with the same rules, limits and word list as in the Windows app. It is opened from the toolbar (**Ctrl+P**) and from the windows where a password is set, where **Use password** puts the chosen password into both fields. Its settings are remembered, the passwords never are
+* On narrow screens the rare commands of the toolbar are in the **More** menu, so the buttons stay big enough for a finger
 * Checking for new versions, only if you agree. The app never connects to anything without your consent, and a new version is downloaded only after you press **Update**
 
 ## 0.1.0-alpha.1 (2026-12-27)

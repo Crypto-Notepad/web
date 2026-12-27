@@ -3,6 +3,11 @@ declare module 'crypto-worker-source' {
     export default source;
 }
 
+declare module '*.txt' {
+    const text: string;
+    export default text;
+}
+
 /** Set by build.mjs */
 declare const VERSION: string;
 declare const IS_SINGLE_FILE: boolean;
