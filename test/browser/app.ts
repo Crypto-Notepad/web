@@ -258,6 +258,262 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        /** Selects a text file with the button, or with a shortcut if it is given */
+        async function selectText(page: Page, name: string, content: string | Buffer, shortcut?: string) {
+            const chooser = page.waitForEvent('filechooser');
+            if (shortcut) {
+                await page.keyboard.press(shortcut);
+            } else {
+                await page.click('#open-button');
+            }
+            await (await chooser).setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+        }
+
+        const messageText = async (page: Page) => {
+            await page.waitForSelector('#message-dialog[open]');
+            return (await page.textContent('#message-text'))!;
+        };
+
+        test('opens a text file as a new note and reminds to delete it after saving', async () => {
+            const page = await openApp();
+            await selectText(page, 'my.notes.txt', '\uFEFFFirst\r\nПривіт 😀\r\n\tlast');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value.startsWith('First'));
+            assert.equal(await getText(page), 'First\nПривіт 😀\n\tlast');
+            assert.equal(await page.textContent('#file-name'), 'my.notes.cnp');
+            assert.equal(await page.title(), '• my.notes.cnp – Crypto Notepad');
+            assert.equal(await isChanged(page), true);
+            assert.equal(await page.textContent('#state'), 'Ready');
+            assert.equal(await page.textContent('#lines'), 'Lines: 3');
+            // There is no password yet, so it is asked
+            const saved = await download(page, async () => {
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+            });
+            assert.match(saved.name, /^my\.notes\.cnp$/);
+            assert.equal(referenceDecrypt(saved.content, password, null), 'First\nПривіт 😀\n\tlast');
+            assert.equal(await messageText(page), 'The note is saved, but "my.notes.txt" is still not encrypted. Delete it when you don\'t need it.');
+            assert.equal(await isChanged(page), false);
+            await page.click('#message-dialog .primary');
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            // Only once
+            await page.fill('#editor', 'again');
+            await download(page, () => page.click('#save-button'));
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            await close(page);
+        });
+
+        test('a text file is asked about the changes of the note, and a note has no reminder', async () => {
+            const page = await openApp();
+            await page.fill('#editor', 'my text');
+            await selectText(page, 'other.txt', 'other');
+            assert.equal(await messageText(page), 'Do you want to save changes to "Unnamed.cnp"?');
+            await page.click('#message-dialog button:nth-child(1)'); // Cancel
+            assert.equal(await getText(page), 'my text');
+            await selectText(page, 'other.txt', 'other');
+            await messageText(page);
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'other');
+            await page.click('#new-button');
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === '');
+            await page.fill('#editor', 'plain');
+            await download(page, async () => {
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+            });
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            await close(page);
+        });
+
+        test('opens text files in Unicode and tells if the encoding is a guess', async () => {
+            const page = await openApp(server.url, { locale: 'en-US' });
+            const utf16le = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from('Привіт\r\n你好 😀', 'utf16le')]);
+            const utf16be = Buffer.concat([Buffer.from([0xFE, 0xFF]), Buffer.from('Привіт\r\n你好 😀', 'utf16le').swap16()]);
+            for (const content of [utf16le, utf16be, Buffer.from('Привіт\r\n你好 😀')]) {
+                await selectText(page, 'unicode.txt', content);
+                await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value.startsWith('Привіт'));
+                assert.equal(await getText(page), 'Привіт\n你好 😀');
+                assert.equal(await page.isVisible('#message-dialog'), false, 'Unicode is certain');
+                assert.equal(await page.textContent('#state'), 'Ready');
+                await page.click('#new-button');
+                await page.click('#message-dialog button:nth-child(2)'); // Don't save
+                await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === '');
+            }
+            // A note with the same name is not a problem, and the text is not shown before the user agrees
+            const ansi = Buffer.from([0xCF, 0xF0, 0xE8, 0xE2, 0xB3, 0xF2]); // windows-1251
+            await selectText(page, 'ansi.txt', ansi);
+            assert.match(await messageText(page), /^"ansi\.txt" is not in Unicode\. It was read as windows-1252.*may be wrong/s);
+            await page.click('#message-dialog button:nth-child(1)'); // Cancel
+            assert.equal(await getText(page), '');
+            assert.equal(await page.textContent('#file-name'), 'Unnamed.cnp');
+            await selectText(page, 'ansi.txt', ansi);
+            await messageText(page);
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value !== '');
+            assert.equal(await getText(page), 'Ïðèâ³ò');
+            assert.equal(await page.textContent('#state'), 'Opened as windows-1252');
+            assert.equal(await isChanged(page), true);
+            await close(page);
+
+            // The encoding of the language of the device
+            const ukrainian = await openApp(server.url, { locale: 'uk-UA' });
+            await selectText(ukrainian, 'ansi.txt', ansi);
+            assert.match(await messageText(ukrainian), /It was read as windows-1251/);
+            await ukrainian.click('#message-dialog .primary');
+            await ukrainian.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value !== '');
+            assert.equal(await getText(ukrainian), 'Привіт');
+            assert.equal(await ukrainian.textContent('#state'), 'Opened as windows-1251');
+            await close(ukrainian);
+        });
+
+        test('refuses files that are not text, and keeps the note', async () => {
+            const page = await openApp();
+            await page.fill('#editor', text);
+            const png = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52]);
+            const utf16 = Buffer.from('\uFEFFtext', 'utf16le'); // without a mark it is not text
+            for (const [name, content, message] of [
+                ['image.png', png, /is not a text file/], ['no-mark.txt', utf16.subarray(2), /is not a text file/],
+                ['broken.txt', Buffer.from([0xFF, 0xFE, 0x61, 0x00, 0x62]), /UTF-16 LE.*damaged/],
+                ['utf32.txt', Buffer.from([0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0]), /UTF-32/]
+            ] as const) {
+                await selectText(page, name, content);
+                assert.match(await messageText(page), message, name);
+                assert.match(await messageText(page), /^Unable to open the file:/);
+                await page.click('#message-dialog .primary');
+                await page.waitForSelector('#message-dialog', { state: 'hidden' });
+                assert.equal(await getText(page), text, 'there is no question about the changes, and the text stays');
+            }
+            // A note is never opened as a text
+            const sample = readSample('v2.0.0.cnp').toString();
+            for (const [name, content, message] of [
+                ['damaged.cnp', sample.slice(0, -8), /damaged/], ['old.cnp', readSample('v1.8.0.cnp'), /older than 2\.0\.0/], ['plain.cnp', 'Hello', /not a Crypto Notepad file/],
+                ['renamed.txt', sample.slice(0, -8), /damaged/], ['renamed.txt', sample.replace('CNP2', 'CNP3'), /newer version/], ['UPPER.CNP', 'Text', /not a Crypto Notepad file/]
+            ] as const) {
+                await selectText(page, name, content);
+                assert.match(await messageText(page), message, name);
+                await page.click('#message-dialog .primary');
+                await page.waitForSelector('#message-dialog', { state: 'hidden' });
+                assert.equal(await getText(page), text);
+            }
+            // A text file with a name of a note is opened with the password
+            await selectText(page, 'renamed.txt', sample);
+            assert.match(await messageText(page), /Do you want to save changes/);
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await page.waitForSelector('#open-dialog[open]');
+            await close(page);
+        });
+
+        test('opens a dropped text file and with the shortcut', async () => {
+            const page = await openApp();
+            await page.evaluate(() => {
+                const data = new DataTransfer();
+                data.items.add(new File(['dropped\r\ntext'], 'dropped.md', { type: 'text/markdown' }));
+                document.querySelector('main')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+            });
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'dropped\ntext');
+            assert.equal(await page.textContent('#file-name'), 'dropped.cnp');
+            await page.fill('#editor', 'dropped');
+            await download(page, async () => {
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+            });
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#open-button')!.disabled);
+            await selectText(page, 'shortcut.txt', 'with a shortcut', 'ControlOrMeta+o');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'with a shortcut');
+            assert.equal(await page.textContent('#file-name'), 'shortcut.cnp');
+            await close(page);
+        });
+
+        test('exports the note to a text file after a warning', async () => {
+            const page = await openApp();
+            const waitForExport = () => page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Exported to a text file');
+            await page.fill('#editor', 'First\nПривіт 😀\n');
+            assert.equal(await page.getAttribute('#export-button', 'title'), 'Export to a text file (not encrypted)');
+            await page.click('#export-button');
+            assert.equal(await messageText(page), 'The text file will not be encrypted. Anyone who gets it can read the note.');
+            await page.click('#message-dialog button:nth-child(1)'); // Cancel
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            assert.equal(await page.textContent('#state'), 'Ready');
+            await page.click('#export-button');
+            await messageText(page);
+            const event = page.waitForEvent('download');
+            await page.click('#message-dialog .primary');
+            const exported = await event;
+            await waitForExport();
+            assert.equal(exported.suggestedFilename(), 'Unnamed.txt');
+            // As in the Windows app, a new note has Windows line breaks
+            assert.equal(readFileSync(await exported.path()).toString('hex'), Buffer.from('First\r\nПривіт 😀\r\n').toString('hex'), 'UTF-8 without a mark');
+            // The note is not changed
+            assert.equal(await isChanged(page), true);
+            assert.equal(await page.textContent('#file-name'), 'Unnamed.cnp');
+            assert.equal(await getText(page), 'First\nПривіт 😀\n');
+
+            // A saved note stays saved, and the name follows the name of the note
+            await download(page, async () => {
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=name]', 'secret');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+            });
+            await page.click('#export-button');
+            await messageText(page);
+            const second = page.waitForEvent('download');
+            await page.click('#message-dialog .primary');
+            assert.equal((await second).suggestedFilename(), 'secret.txt');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Exported to a text file');
+            assert.equal(await isChanged(page), false);
+
+            // It is not possible while the note is locked
+            await page.click('#lock-button');
+            await page.waitForSelector('#lock-panel');
+            assert.equal(await page.isDisabled('#export-button'), true);
+            await page.click('#export-button', { force: true, timeout: 1000 }).catch(() => undefined);
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            await page.fill('#lock-panel [name=password]', password);
+            await page.keyboard.press('Enter');
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await page.isDisabled('#export-button'), false);
+            await close(page);
+        });
+
+        test('exports the text with the line breaks of the file that was opened', async () => {
+            const page = await openApp();
+            for (const [content, newLine] of [['a\nb\nc', '\n'], ['a\rb\rc', '\r'], ['a\r\nb\nc', '\r\n']]) {
+                await selectText(page, 'lines.txt', content!);
+                await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'a\nb\nc');
+                await page.click('#export-button');
+                await messageText(page);
+                const event = page.waitForEvent('download');
+                await page.click('#message-dialog .primary');
+                const exported = await event;
+                assert.equal(exported.suggestedFilename(), 'lines.txt');
+                assert.equal(readFileSync(await exported.path(), 'utf8'), `a${newLine}b${newLine}c`);
+                await page.click('#new-button');
+                await page.click('#message-dialog button:nth-child(2)'); // Don't save
+                await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === '');
+            }
+            await close(page);
+        });
+
+        test('export is in the More menu of a phone', async () => {
+            const page = await openApp(server.url, { viewport: { width: 393, height: 700 }, hasTouch: true });
+            assert.equal(await page.isVisible('#export-button'), false);
+            await page.click('#more-button');
+            assert.equal(await page.isVisible('#export-button'), true);
+            await page.click('#export-button');
+            assert.equal(await page.isVisible('#more-menu'), false);
+            assert.match(await messageText(page), /will not be encrypted/);
+            await close(page);
+        });
+
         test('one HTML file works from the disk', async () => {
             const page = await openApp(new URL('crypto-notepad.html', dist).href);
             await open(page, readSample('v2.0.0.cnp'), samplePassword);
@@ -969,21 +1225,21 @@ export function testApp(engine: BrowserType): void {
         });
 
         test('the commands of the text are in the More menu on wide and narrow screens', async () => {
-            for (const width of [360, 860, 861, 1200]) {
+            for (const width of [360, 960, 961, 1200]) {
                 const page = await openApp(server.url, { viewport: { width, height: 500 } });
                 const toolbar = await page.evaluate(() => ({
                     visible: [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent).map((button) => button.id.replace('-button', '')),
                     overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth
                 }));
-                const inline = width > 860 ? ['new', 'open', 'save', 'save-as', 'password', 'generator', 'lock', 'find', 'more', 'settings'] : ['new', 'open', 'save', 'lock', 'find', 'more', 'settings'];
+                const inline = width > 960 ? ['new', 'open', 'save', 'save-as', 'password', 'generator', 'export', 'lock', 'find', 'more', 'settings'] : ['new', 'open', 'save', 'lock', 'find', 'more', 'settings'];
                 assert.deepEqual(toolbar, { visible: inline, overflow: false }, `${width}`);
                 await page.click('#more-button');
-                const menu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(innerWidth > 860 ? '#edit-menu button' : '#more-menu button')].filter((button) => button.offsetParent).map((button) => {
+                const menu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(innerWidth > 960 ? '#edit-menu button' : '#more-menu button')].filter((button) => button.offsetParent).map((button) => {
                     const box = button.getBoundingClientRect();
                     return [button.id.replace('-button', ''), box.left >= 0 && box.right <= innerWidth];
                 }));
                 const names = ['undo', 'redo', 'date', 'read-only'];
-                assert.deepEqual(menu, [...(width > 860 ? [] : ['save-as', 'password', 'generator']), ...names].map((name) => [name, true]), `${width}`);
+                assert.deepEqual(menu, [...(width > 960 ? [] : ['save-as', 'password', 'generator', 'export']), ...names].map((name) => [name, true]), `${width}`);
                 await page.keyboard.press('Escape');
                 assert.equal(await page.isVisible('#undo-button'), false);
                 await close(page);
@@ -1117,14 +1373,14 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
-        test('the toolbar with the Find button fits at any width', async () => {
-            for (const width of [860, 861, 900, 1000]) {
+        test('the toolbar with all buttons fits at any width', async () => {
+            for (const width of [960, 961, 1000, 1200]) {
                 const page = await openApp(server.url, { viewport: { width, height: 400 } });
                 const toolbar = await page.evaluate(() => {
                     const buttons = [...document.querySelectorAll<HTMLElement>('#toolbar button')].filter((button) => button.offsetParent);
                     return { overflow: document.querySelector('#toolbar')!.scrollWidth > innerWidth, highest: Math.max(...buttons.map((button) => button.getBoundingClientRect().height)), find: buttons.some((button) => button.id === 'find-button') };
                 });
-                assert.deepEqual(toolbar, { overflow: false, highest: width > 860 ? 40 : 44, find: true }, `${width}`);
+                assert.deepEqual(toolbar, { overflow: false, highest: width > 960 ? 40 : 44, find: true }, `${width}`);
                 await close(page);
             }
         });
@@ -1598,6 +1854,58 @@ export function testApp(engine: BrowserType): void {
             await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved');
             assert.equal(referenceDecrypt(await page.evaluate(() => (window as any).read()), password, null), 'new note');
             assert.equal(await page.textContent('#file-name'), 'new.cnp');
+            await close(page);
+        });
+
+        test('never saves to the file of a text note', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp(server.url, {}, true);
+            await page.evaluate(async () => {
+                const folder = await navigator.storage.getDirectory();
+                const getHandle = (name: string) => folder.getFileHandle(name, { create: true });
+                const stream = await (await getHandle('original.txt')).createWritable();
+                await stream.write('original text');
+                await stream.close();
+                const test = { options: null as unknown, saveNames: [] as string[], read: async (name: string) => (await (await getHandle(name)).getFile()).text() };
+                Object.assign(window, {
+                    test,
+                    showOpenFilePicker: async (options: unknown) => {
+                        test.options = options;
+                        return [await getHandle('original.txt')];
+                    },
+                    showSaveFilePicker: async ({ suggestedName }: { suggestedName: string }) => {
+                        test.saveNames.push(suggestedName);
+                        return getHandle(`encrypted ${test.saveNames.length}.cnp`);
+                    }
+                });
+            });
+            const read = (name: string) => page.evaluate((name) => (window as any).test.read(name), name) as Promise<string>;
+            const waitForSaved = () => page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved' && !document.querySelector<HTMLButtonElement>('#open-button')!.disabled);
+            await page.click('#open-button');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'original text');
+            // Text files can be selected in the window of the browser
+            const accept = await page.evaluate(() => (window as any).test.options.types[0].accept as Record<string, string[]>);
+            assert.ok(accept['application/octet-stream']!.includes('.cnp') && accept['text/plain']!.includes('.txt'));
+            assert.equal(await page.textContent('#file-name'), 'original.cnp');
+            await page.fill('#editor', 'changed text');
+            await page.click('#save-button');
+            await page.fill('#new-password-dialog [name=password]', password);
+            await page.fill('#new-password-dialog [name=confirmation]', password);
+            await page.click('#new-password-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved');
+            assert.equal(await page.textContent('#file-name'), 'encrypted 1.cnp');
+            assert.deepEqual(await page.evaluate(() => (window as any).test.saveNames), ['original.cnp']);
+            assert.equal(referenceDecrypt(await read('encrypted 1.cnp'), password, null), 'changed text');
+            assert.equal(await read('original.txt'), 'original text', 'the text file is not changed');
+            assert.match(await messageText(page), /"original\.txt" is still not encrypted/);
+            await page.click('#message-dialog .primary');
+            await waitForSaved();
+            // Now the note has its own file
+            await page.fill('#editor', 'second');
+            await page.click('#save-button');
+            await waitForSaved();
+            assert.equal(referenceDecrypt(await read('encrypted 1.cnp'), password, null), 'second');
+            assert.equal(await read('original.txt'), 'original text');
+            assert.equal(await page.evaluate(() => (window as any).test.saveNames.length), 1);
             await close(page);
         });
     });

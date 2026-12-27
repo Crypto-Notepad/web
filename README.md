@@ -21,6 +21,7 @@
 * Optional key file in addition to the password
 * Locking of the opened note
 * Password generator: random passwords and passphrases, the same as in the Windows app
+* Opens text files to encrypt them, and exports a note to a text file (not encrypted, after a warning)
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * Light and dark themes, computers and phones

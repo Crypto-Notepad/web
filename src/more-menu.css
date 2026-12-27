@@ -51,7 +51,7 @@
     content: "✓";
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
     #more-menu {
         position: absolute;
         top: calc(100% - 2px);
