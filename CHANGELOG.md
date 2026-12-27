@@ -3,6 +3,7 @@
 ## 0.9.0-beta
 
 * Checking for new versions, only if you agree. The app never connects to anything without your consent, and a new version is downloaded only after you press **Update**
+* The status bar is no longer covered by the address strip above the keyboard in Brave and other browsers on iPhone
 
 ## 0.1.0-alpha.1 (2026-12-27)
 
