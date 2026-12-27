@@ -20,7 +20,7 @@
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
 * Locking of the opened note
-* Nothing is sent anywhere: the page is not allowed to connect to anything
+* Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed from the browser
 * Light and dark themes, computers and phones
 
@@ -36,6 +36,10 @@ What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
   3. Open **Actions > Build** and press **Run workflow**.
 
   Your copy changes only when you press **Sync fork**. Do it from time to time, new versions can have security fixes.
+
+### Updates
+
+At the first start the app asks whether to check for new versions once a day. If the answer is no, it never does it, and you can check in the settings when you want. Only the number of the latest version is requested, and nothing is downloaded until you press **Update**. To remove this function from your own copy, make `originalAddress` in `build.mjs` empty.
 
 ## Limits
 

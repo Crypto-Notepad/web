@@ -56,4 +56,4 @@ To see the app, serve the `dist` folder, for example with `python3 -m http.serve
 ## Releases
 
 1. Set the version in `package.json` and the date in the first section of `CHANGELOG.md`.
-2. Merge `dev` into `main`. When the tests pass, the website is updated and the release is created on GitHub with the HTML file and its checksum. Versions like `1.0.0-beta.1` are marked as pre-releases.
+2. Merge `dev` into `main`. When the tests pass, the website is updated and the release is created on GitHub with the HTML file and its checksum. Versions like `0.9.0-beta` are marked as pre-releases.
