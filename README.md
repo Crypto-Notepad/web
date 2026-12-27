@@ -7,7 +7,7 @@
 [![license](https://img.shields.io/github/license/Crypto-Notepad/web.svg?color=6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
 [![documentation](https://img.shields.io/badge/documentation-wiki-yellowgreen.svg?color=F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
 
-[Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) for browsers. It opens and saves the same encrypted `.cnp` files as the Windows app, on macOS, Linux and phones.
+[Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) in your browser, on any device. It opens and saves the same encrypted `.cnp` files as the Windows app.
 
 ### [Open the app](https://crypto-notepad.github.io/web/)
 
