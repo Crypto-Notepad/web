@@ -504,26 +504,42 @@ fieldset {
     cursor: pointer;
 }
 
+/* The buttons are inside the field, so its right edge is the same as of the buttons under it */
+.field:has(> input ~ button) {
+    gap: 0;
+    padding-right: 2px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+}
+
+.field:has(> input ~ button):has(> input:focus) {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+}
+
+.field:has(> input ~ button) > input:is(input, :focus) {
+    height: 38px;
+    border: 0;
+    outline: 0;
+    background: none;
+}
+
 .field button {
     display: grid;
     flex: none;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 34px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--button);
+    border: 0;
+    border-radius: 3px;
+    background: none;
 }
 
 .field button svg {
     width: 20px;
     height: 20px;
-}
-
-.field .eye {
-    border-color: transparent;
-    background: none;
 }
 
 .eye .shown,
@@ -553,10 +569,10 @@ fieldset {
     display: none;
 }
 
+/* The buttons fill the whole row, also when some of them are in the next row on a narrow screen */
 .buttons {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 8px;
     margin-top: 16px;
 }
@@ -569,6 +585,10 @@ fieldset {
     border: 1px solid var(--line);
     border-radius: 4px;
     background: var(--button);
+}
+
+.buttons button {
+    flex: 1 1 100px;
 }
 
 .buttons .primary {

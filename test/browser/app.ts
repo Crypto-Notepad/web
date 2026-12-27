@@ -274,6 +274,13 @@ export function testApp(engine: BrowserType): void {
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, dialog);
                 await page.click(`#${dialog}-dialog .cancel`);
             }
+            await page.click('#save-button');
+            const edges = await page.evaluate(() => [...document.querySelectorAll('#new-password-dialog .field, #new-password-dialog .buttons')].map((element) => {
+                const buttons = element.matches('.buttons') ? [...element.children] : [element];
+                return `${buttons[0].getBoundingClientRect().left} ${buttons.at(-1)!.getBoundingClientRect().right}`;
+            }));
+            assert.ok(edges.length > 3 && new Set(edges).size === 1, `the edges of the fields and buttons are different: ${edges}`);
+            await page.click('#new-password-dialog .cancel');
             await page.click('#settings-button');
             // A list with the focus is opened by iPhone
             assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2');
@@ -761,9 +768,17 @@ export function testApp(engine: BrowserType): void {
             assert.equal(await page.evaluate(() => document.activeElement?.id), 'editor');
             await page.goto(`${ownServer.url}index.html?action=open`);
             assert.equal(await page.textContent('#message-text'), 'Select the note to open.');
+            // Firefox loads the icons of a tab in the background and reports an error if the page is closed at this moment, so they are checked here
+            assert.equal(await page.evaluate(() => Promise.all(['icon-192.png', 'apple-touch-icon.png'].map(async (name) => {
+                const image = new Image();
+                image.src = name;
+                await image.decode();
+                return image.naturalWidth > 0;
+            })).then((results) => results.every(Boolean), () => false)), true, 'the icons must be available offline');
             await page.waitForLoadState('networkidle');
             await page.context().close();
-            assert.deepEqual(problems.splice(0).filter((problem) => !problem.startsWith('request to')), []); // the address of the server is different
+            const isStoppedIcon = (problem: string) => /Failed to load .*\.png.*A ServiceWorker intercepted the request/.test(problem);
+            assert.deepEqual(problems.splice(0).filter((problem) => !problem.startsWith('request to') && !isStoppedIcon(problem)), []); // the address of the server is different
         });
 
         test('a shortcut sent to a window with a note that is not saved does not remove the text', async () => {
