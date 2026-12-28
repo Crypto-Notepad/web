@@ -30,6 +30,7 @@ export const changeEvent = 'editor-settings-change';
 export const defaults: EditorSettings = { font: 'system', size: 16, wrap: true, rightToLeft: false };
 
 const names = { font: 'editor-font', size: 'editor-size', wrap: 'editor-wrap', rightToLeft: 'editor-right-to-left' } as const;
+export const settingNames = Object.values(names);
 
 function isFontName(value: string | null): value is FontName {
     return value !== null && Object.hasOwn(fonts, value);

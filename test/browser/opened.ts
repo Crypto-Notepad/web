@@ -302,6 +302,18 @@ export function testOpened(engine: BrowserType): void {
             await page.click('#security-tab');
             await page.check('#keep-opened');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
+            // A file with settings turns it off in the same way, also for the notes of closed windows
+            const other = await newPage(context);
+            await openNote(other, 'other.cnp');
+            await waitForRecords(page, (records) => records.length === 2);
+            await other.close();
+            await page.click('#general-tab');
+            const settings = page.waitForEvent('filechooser');
+            await page.click('#import-settings');
+            await (await settings).setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from('{"app": "Crypto Notepad Web", "settings": {"keep-opened": "no"}}') });
+            await page.click('#message-dialog .primary');
+            await waitForRecords(page, (records) => records.length === 0);
+            assert.equal(await page.isChecked('#keep-opened'), false);
             await close(context);
         });
 

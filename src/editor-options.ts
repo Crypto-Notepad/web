@@ -1,7 +1,7 @@
 import { getDevice } from './device.ts';
 import { get } from './dialogs.ts';
-import { changeEvent, defaults, type EditorSettings, type FontName, fonts, loadSettings, saveSettings, sizes } from './editor-settings.ts';
-import { onResetSettings } from './settings-reset.ts';
+import { changeEvent, type EditorSettings, type FontName, fonts, loadSettings, saveSettings, sizes, settingNames } from './editor-settings.ts';
+import { registerSettings } from './settings-store.ts';
 import { startZoomGuard } from './zoom-guard.ts';
 
 function addOption(select: HTMLSelectElement, value: string, text: string): void {
@@ -51,7 +51,7 @@ export function startEditorOptions(): void {
     for (const control of [font, size, wrap, rightToLeft]) {
         control.addEventListener('change', () => change(read()));
     }
-    onResetSettings(() => change(defaults));
+    registerSettings({ names: settingNames, show: () => apply(loadSettings()) });
     apply(loadSettings());
     startZoomGuard(getDevice());
 }

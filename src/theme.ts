@@ -1,5 +1,5 @@
 import { ask, get } from './dialogs.ts';
-import { onResetSettings } from './settings-reset.ts';
+import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 import { type ColorName, type Colors, dark, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
 
@@ -185,11 +185,7 @@ export function startTheme(): void {
     select.addEventListener('change', () => change(select.value));
     darkDevice.addEventListener('change', show);
     // The themes stay in the list, they are made by the user
-    onResetSettings(() => {
-        remove('theme');
-        selected = 'system';
-        show();
-    });
+    registerSettings({ names: ['theme'], kept: ['themes'], show: read });
     // Other windows of the app have the same look
     addEventListener('storage', (event) => {
         if (event.key === 'crypto-notepad-theme' || event.key === 'crypto-notepad-themes') {

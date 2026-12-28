@@ -711,6 +711,66 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('the settings are moved to another device with a file', async () => {
+            const page = await openApp();
+            await page.fill('#editor', text);
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            await page.getByLabel('Editor, background, code of the color').fill('#010203');
+            await page.keyboard.press('Tab');
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.selectOption('#icons-select', 'tabler');
+            await page.click('#editor-tab');
+            await page.selectOption('#editor-size', '24');
+            await page.click('#security-tab');
+            await page.selectOption('#lock-idle', '15');
+            await page.uncheck('#keep-changes');
+            await page.click('#about-tab');
+            await page.check('#check-updates');
+            await page.click('#general-tab');
+            const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-settings')]);
+            assert.equal(file.suggestedFilename(), 'Crypto Notepad settings.json');
+            const content = readFileSync(await file.path(), 'utf8');
+            // Without the text, and without the settings that need the answer of the user on every device
+            assert.deepEqual(Object.keys(JSON.parse(content).settings).sort(), ['editor-size', 'icons', 'lock-idle', 'theme', 'themes']);
+
+            const other = await openApp();
+            await other.fill('#editor', text);
+            await other.click('#settings-button');
+            await other.click('#security-tab');
+            await other.selectOption('#lock-hidden', '60');
+            await other.click('#general-tab');
+            const importFile = async (content: string) => {
+                await select(other, '#import-settings', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(content) });
+                await other.waitForSelector('#message-dialog[open]');
+                return (await other.textContent('#message-text'))!;
+            };
+            assert.match(await importFile('{"app": "Other"}'), /This is not a file with settings of Crypto Notepad/);
+            await other.click('#message-dialog .primary');
+            assert.match(await importFile(content), /^Replace all settings/);
+            await other.click('#message-dialog button:first-child');
+            assert.equal(await other.inputValue('#theme-select'), 'system');
+            await importFile(content);
+            await other.click('#message-dialog .primary');
+            await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
+            const getState = (target: Page) => target.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#settings-dialog select')].map((element) => element.value).join());
+            const state = await getState(other);
+            assert.equal(state, 'My theme,tabler,system,24,15,off,0');
+            assert.equal(await other.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor), 'rgb(1, 2, 3)');
+            assert.equal(await other.isChecked('#keep-changes'), true);
+            assert.equal(await other.isChecked('#check-updates'), false);
+            assert.equal(await getText(other), text);
+            // Wrong values are the same as a damaged storage: the standard ones are used
+            await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
+            await other.click('#message-dialog .primary');
+            await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
+            assert.equal(await getState(other), 'system,color,system,16,0,off,0');
+            assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
+            await close(other);
+            await close(page);
+        });
+
         /** Puts the text in the editor as if it was typed, without the focus in it */
         async function setText(page: Page, value: string, selection = 0) {
             await page.evaluate(([value, selection]) => {
@@ -1591,7 +1651,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Own theme…', 'Icons'],
+                general: ['Theme', 'Own theme…', 'Icons', 'Export', 'Import'],
                 editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
