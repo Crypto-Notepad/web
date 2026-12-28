@@ -2,8 +2,8 @@ import { get } from './dialogs.ts';
 import { canSaveToSameFile, isAccessAllowed, type OpenedFile } from './files.ts';
 import { refreshMoreMenu } from './more-menu.ts';
 import { RecordStore } from './record-store.ts';
-import { onResetSettings } from './settings-reset.ts';
-import { load, remove, save } from './storage.ts';
+import { registerSettings } from './settings-store.ts';
+import { load, save } from './storage.ts';
 
 /**
  * The list of recent files. It is off by default, because the names can be read by anybody who uses this browser.
@@ -64,7 +64,7 @@ export function syncRecent(): void {
 }
 
 /** The file is read again, so its new text is opened. Must be called right after a click, because the browser can ask about the access */
-async function read({ id, name, handle }: RecentRecord): Promise<OpenedFile> {
+async function readFile({ id, name, handle }: RecentRecord): Promise<OpenedFile> {
     if (!await isAccessAllowed(handle)) {
         throw new Error('The browser is not allowed to open this file.');
     }
@@ -96,7 +96,7 @@ async function show(open: (getFile: () => Promise<OpenedFile>) => void): Promise
         button.append(name, date);
         button.addEventListener('click', () => {
             dialog.close();
-            open(() => read(record));
+            open(() => readFile(record));
         });
         item.append(button);
         return item;
@@ -131,14 +131,12 @@ export function startRecent(handleGetter: () => FileSystemFileHandle | null, ope
         save('recent', checkbox.checked ? 'yes' : 'no');
         setOn(checkbox.checked);
     });
-    onResetSettings(() => {
-        remove('recent');
-        setOn(false);
-    });
+    const read = () => setOn(load('recent') === 'yes');
+    registerSettings({ names: ['recent'], show: read });
     // Other windows of the app follow the setting
     addEventListener('storage', (event) => {
         if (event.key === 'crypto-notepad-recent' || event.key === null) {
-            setOn(load('recent') === 'yes');
+            read();
         }
     });
     get('#recent-button').addEventListener('click', () => void show(open));

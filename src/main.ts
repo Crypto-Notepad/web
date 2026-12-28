@@ -18,7 +18,7 @@ import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startRecent, syncRecent } from './recent.ts';
 import { startSettings } from './settings.ts';
-import { startSettingsReset } from './settings-reset.ts';
+import { startSettingsStore } from './settings-store.ts';
 import { load, save as saveSetting } from './storage.ts';
 import { isOpenElsewhere, openInNewWindow, receiveFile, startOtherWindows } from './other-windows.ts';
 import { startMoreMenu } from './more-menu.ts';
@@ -813,7 +813,7 @@ function start(): void {
     startEditorCommands(() => editor, update);
     startLockSettings();
     startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
-    startSettingsReset();
+    startSettingsStore();
     startClipboardClear(setState);
     startAutoLock({
         getState: () => locked || note.password === null && editor.value === '' ? 'nothing' : note.password === null ? 'no-password' : 'ready',

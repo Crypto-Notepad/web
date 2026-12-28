@@ -17,9 +17,27 @@
     color: color-mix(in srgb, var(--field-text) 60%, var(--field));
 }
 
-.option > button {
+.option > button,
+.pair {
     grid-column: 2;
     width: 180px;
+}
+
+.pair {
+    display: flex;
+    gap: 8px;
+}
+
+.option .pair ~ small {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+}
+
+.pair button {
+    flex: 1;
+}
+
+.option button {
     height: 36px;
     border: 1px solid var(--line);
     border-radius: 4px;
@@ -27,7 +45,7 @@
 }
 
 @media (hover: hover) {
-    .option > button:hover {
+    .option button:hover {
         background: var(--button-hover);
     }
 }

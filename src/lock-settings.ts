@@ -1,8 +1,8 @@
 import { refreshAutoLock } from './auto-lock.ts';
 import { get } from './dialogs.ts';
 import { clipboardOptions, defaultSettings, hiddenOptions, idleOptions } from './security-settings.ts';
-import { onResetSettings } from './settings-reset.ts';
-import { load, remove, save } from './storage.ts';
+import { registerSettings } from './settings-store.ts';
+import { load, save } from './storage.ts';
 
 /** The settings of locking and clearing the clipboard. Locking is off by default, only the text is hidden */
 export function startLockSettings(): void {
@@ -31,12 +31,6 @@ export function startLockSettings(): void {
         save('hide-text', hideText.checked ? 'yes' : 'no');
         refreshAutoLock();
     });
-    onResetSettings(() => {
-        for (const [, name] of selects) {
-            remove(name);
-        }
-        remove('hide-text');
-        show();
-    });
+    registerSettings({ names: [...selects.map(([, name]) => name), 'hide-text'], show });
     show();
 }

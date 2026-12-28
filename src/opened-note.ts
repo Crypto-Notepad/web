@@ -1,7 +1,7 @@
 import { get } from './dialogs.ts';
 import { checkLocks, holdRecord } from './record-lock.ts';
 import { RecordStore } from './record-store.ts';
-import { onResetSettings } from './settings-reset.ts';
+import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
 /**
@@ -221,23 +221,23 @@ export async function startOpened(newHost: OpenedHost): Promise<void> {
     const checkbox = get<HTMLInputElement>('#keep-opened');
     isOn = load('keep-opened') !== 'no';
     checkbox.checked = isOn;
-    onResetSettings(() => {
-        remove('keep-opened');
-        checkbox.checked = !checkbox.disabled;
-        setOn(true);
-    });
-    checkbox.addEventListener('change', () => {
-        save('keep-opened', checkbox.checked ? 'yes' : 'no');
-        setOn(checkbox.checked);
-        if (!checkbox.checked) {
+    const show = () => {
+        const value = load('keep-opened') !== 'no';
+        checkbox.checked = value && !checkbox.disabled;
+        setOn(value);
+        if (!value && isAvailable) {
             enqueue(deleteOthers);
         }
+    };
+    registerSettings({ names: ['keep-opened'], show });
+    checkbox.addEventListener('change', () => {
+        save('keep-opened', checkbox.checked ? 'yes' : 'no');
+        show();
     });
     // Other pages of the app follow the setting
     addEventListener('storage', (event) => {
         if (event.key === 'crypto-notepad-keep-opened' && isAvailable) {
-            checkbox.checked = load('keep-opened') !== 'no';
-            setOn(checkbox.checked);
+            show();
         }
     });
     addEventListener('pagehide', () => {

@@ -4,7 +4,7 @@ import { ask, get } from './dialogs.ts';
 import { type DraftRecord, listDrafts, putDraft, removeDraft } from './draft-store.ts';
 import type { KeyFile } from './key-file.ts';
 import { checkLocks, holdRecord } from './record-lock.ts';
-import { onResetSettings } from './settings-reset.ts';
+import { onResetSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
 /**
@@ -276,6 +276,7 @@ export async function startDrafts(newHost: DraftsHost): Promise<boolean> {
         host.saveNote();
     });
     get('#close-password-bar').addEventListener('click', () => showPasswordBar(false));
+    // It is not in the file with settings, because turning it off deletes unsaved text
     onResetSettings(() => {
         remove('keep-changes'); // it never deletes a copy: the standard value is "on"
         checkbox.checked = true;

@@ -1,7 +1,7 @@
 import { get } from './dialogs.ts';
 import text from './icon-sets.txt';
-import { onResetSettings } from './settings-reset.ts';
-import { load, remove, save } from './storage.ts';
+import { registerSettings } from './settings-store.ts';
+import { load, save } from './storage.ts';
 
 /** The page has the icons of the standard set, "Fluent Color". Only their outlines are replaced, so nothing else has to know about the sets */
 const sets = ['color', 'line', 'tabler'];
@@ -37,10 +37,7 @@ export function startIconSets(): void {
         save('icons', select.value);
         show(select.value);
     });
-    onResetSettings(() => {
-        remove('icons');
-        show(null);
-    });
+    registerSettings({ names: ['icons'], show: () => show(load('icons')) });
     addEventListener('storage', (event) => {
         if (event.key === 'crypto-notepad-icons') {
             show(event.newValue);

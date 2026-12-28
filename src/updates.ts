@@ -1,5 +1,5 @@
 import { ask, get, getErrorText } from './dialogs.ts';
-import { onResetSettings } from './settings-reset.ts';
+import { onResetSettings } from './settings-store.ts';
 import { load, save } from './storage.ts';
 import { isNewer, parseVersionInfo, type VersionInfo } from './version.ts';
 
