@@ -6,6 +6,7 @@ test('items keep their order, and new or wrong ones do not change the panel', ()
     const names = ['new', 'open', 'save', 'find'];
     assert.equal(formatItems(parseItems('save,-new,open,find', names)), 'save,-new,open,find');
     assert.equal(formatItems(parseItems(' open , other,-open,,--,save', names)), 'open,save,-new,-find');
+    assert.equal(formatItems(parseItems('open', names, (name) => name !== 'save')), 'open,new,-save,find');
     assert.equal(formatItems(parseItems('', names)), '-new,-open,-save,-find');
 });
 

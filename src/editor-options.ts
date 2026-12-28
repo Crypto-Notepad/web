@@ -20,6 +20,7 @@ export function startEditorOptions(): void {
     const size = get<HTMLSelectElement>('#editor-size');
     const wrap = get<HTMLInputElement>('#editor-wrap');
     const rightToLeft = get<HTMLInputElement>('#editor-rtl');
+    const wrapButton = get('#word-wrap-button');
     for (const [value, { name }] of Object.entries(fonts)) {
         addOption(font, value, name);
     }
@@ -32,6 +33,7 @@ export function startEditorOptions(): void {
         size.value = String(settings.size);
         wrap.checked = settings.wrap;
         rightToLeft.checked = settings.rightToLeft;
+        wrapButton.setAttribute('aria-pressed', String(settings.wrap));
     };
     const apply = (settings: EditorSettings) => {
         const root = document.documentElement;
@@ -51,6 +53,7 @@ export function startEditorOptions(): void {
     for (const control of [font, size, wrap, rightToLeft]) {
         control.addEventListener('change', () => change(read()));
     }
+    wrapButton.addEventListener('click', () => change({ ...read(), wrap: !wrap.checked }));
     registerSettings({ names: settingNames, show: () => apply(loadSettings()) });
     apply(loadSettings());
     startZoomGuard(getDevice());

@@ -5,7 +5,7 @@ export interface PanelItem {
 }
 
 /** Unknown names are left out, and something new after an update is added at the end */
-export function parseItems(text: string, names: readonly string[], isNewShown = false): PanelItem[] {
+export function parseItems(text: string, names: readonly string[], isNewShown: (name: string) => boolean = () => false): PanelItem[] {
     const items = new Map<string, PanelItem>();
     for (const part of text.split(',')) {
         const name = part.trim().replace(/^-/, '');
@@ -13,7 +13,7 @@ export function parseItems(text: string, names: readonly string[], isNewShown = 
             items.set(name, { name, isShown: !part.trim().startsWith('-') });
         }
     }
-    return [...items.values(), ...names.filter((name) => !items.has(name)).map((name) => ({ name, isShown: isNewShown }))];
+    return [...items.values(), ...names.filter((name) => !items.has(name)).map((name) => ({ name, isShown: isNewShown(name) }))];
 }
 
 export function formatItems(items: readonly PanelItem[]): string {

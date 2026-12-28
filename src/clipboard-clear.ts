@@ -9,7 +9,7 @@ let isLate = false;
 
 /**
  * Clears the clipboard some seconds after something was copied from the app. A newer copy replaces the older one, so only the last one is cleared.
- * The clipboard is never read, because the browser asks the user for it. It is also not known if something was copied in another app,
+ * The clipboard is not read for it, because the browser would ask the user. It is also not known if something was copied in another app,
  * so if the page was in the background, the clipboard is cleared when the user returns
  */
 export function scheduleClipboardClear(): void {
@@ -39,6 +39,18 @@ async function clearNow(): Promise<void> {
         isWaiting = isLate = false;
         report('Clipboard cleared');
     }
+}
+
+/** Empties it at once. False if the browser doesn't allow it */
+export async function clearClipboard(): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText('');
+    } catch {
+        return false;
+    }
+    clearTimeout(timer);
+    isWaiting = isLate = false;
+    return true;
 }
 
 /** True if the user has really copied something, because browsers send the event also for nothing selected */

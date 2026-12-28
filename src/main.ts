@@ -8,7 +8,7 @@ import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dia
 import { explainDownload } from './download-info.ts';
 import { isReadOnly, refreshEditorCommands, startEditorCommands } from './editor-commands.ts';
 import { startEditorOptions } from './editor-options.ts';
-import { canSaveToSameFile, download, getDroppedFile, isAccessAllowed, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import { canDeleteFile, canSaveToSameFile, download, getDroppedFile, isAccessAllowed, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
@@ -16,7 +16,7 @@ import { insertText, startHistory } from './history.ts';
 import { startIconSets } from './icon-sets.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, deleteOldOpened, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
-import { startRecent, syncRecent } from './recent.ts';
+import { removeRecent, startRecent, syncRecent } from './recent.ts';
 import { startSettings } from './settings.ts';
 import { startSettingsStore } from './settings-store.ts';
 import { load, save as saveSetting } from './storage.ts';
@@ -84,6 +84,8 @@ const buttons = {
     open: get<HTMLButtonElement>('#open-button'),
     save: get<HTMLButtonElement>('#save-button'),
     saveAs: get<HTMLButtonElement>('#save-as-button'),
+    saveClose: get<HTMLButtonElement>('#save-close-button'),
+    deleteFile: get<HTMLButtonElement>('#delete-file-button'),
     password: get<HTMLButtonElement>('#password-button'),
     generator: get<HTMLButtonElement>('#generator-button'),
     recent: get<HTMLButtonElement>('#recent-button'),
@@ -141,6 +143,8 @@ function update(): void {
     }
     buttons.save.disabled ||= locked !== null;
     buttons.saveAs.disabled ||= locked !== null;
+    buttons.saveClose.disabled ||= locked !== null || isUntouched();
+    buttons.deleteFile.disabled ||= locked !== null || note.handle === null;
     buttons.password.disabled ||= locked !== null || note.password === null;
     buttons.lock.disabled ||= locked !== null;
     buttons.export.disabled ||= locked !== null;
@@ -469,6 +473,27 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
     return true;
 }
 
+/** Saves the changes, if there are any, and starts a new note */
+async function saveAndClose(): Promise<void> {
+    if ((isChanged() || note.fileContent === null) && !await save()) {
+        return;
+    }
+    setNote(createNote(), '');
+    setState('Saved and closed');
+}
+
+async function deleteFile(): Promise<void> {
+    const { handle, name } = note;
+    if (!handle || await ask(`Delete the file "${name}"?\n\nIt is deleted from the disk and can't be restored.`, 'Cancel', 'Delete') !== 1) {
+        return;
+    }
+    await requestWriting(handle);
+    await handle.remove!();
+    await removeRecent(handle);
+    setNote(createNote(), '');
+    setState('File deleted');
+}
+
 function askName(): Promise<string | null> {
     return showForm('name-dialog', (form) => { form.input('name').value = note.name; }, async (form) => toFileName(form.input('name').value));
 }
@@ -740,6 +765,9 @@ function addEventListeners(): void {
     buttons.open.addEventListener('click', open);
     buttons.save.addEventListener('click', () => save_(false));
     buttons.saveAs.addEventListener('click', () => save_(true));
+    buttons.saveClose.addEventListener('click', () => runCommand('Unable to save the file:', saveAndClose));
+    buttons.deleteFile.addEventListener('click', () => runCommand('Unable to delete the file:', deleteFile));
+    buttons.deleteFile.hidden = !canDeleteFile;
     buttons.password.addEventListener('click', () => runCommand('Unable to change the password:', changePassword));
     buttons.lock.addEventListener('click', () => runCommand('Unable to lock the note:', lock));
     buttons.export.addEventListener('click', () => runCommand('Unable to export the note:', exportText));
@@ -816,7 +844,7 @@ function start(): void {
     startMoreMenu();
     startSettings();
     startEditorOptions();
-    startEditorCommands(() => editor, update);
+    startEditorCommands(() => editor, update, setState);
     startLockSettings();
     startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
     startSettingsStore();

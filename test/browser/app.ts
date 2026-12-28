@@ -796,7 +796,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 await page.keyboard.press('ArrowUp');
             }
             await page.keyboard.press('ArrowDown');
-            assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Move Find, 2 of 13');
+            assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Move Find, 2 of 21');
             // With the mouse, further than the window shows
             await row('read-only').locator('.handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
             const handle = (await row('read-only').locator('.handle').boundingBox())!;
@@ -842,6 +842,100 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.reload();
             assert.deepEqual(await getToolbar(page), ['open,save,find,lock,new,save-as,password,generator,export,undo,redo,date,read-only,settings', '']);
             assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-toolbar')), null);
+            await close(page);
+        });
+
+        test('the other commands of the Windows app are off until the user turns them on', async () => {
+            const page = await openApp(server.url, { viewport: { width: 1980, height: 800 } }, engine.name() === 'chromium');
+            const isWithFiles = engine.name() === 'chromium';
+            await page.evaluate(() => {
+                const state = Object.assign(window, { copied: 'from\r\nanother app', isRefused: false }) as any;
+                const check = () => { if (state.isRefused) throw new Error('refused'); };
+                Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { check(); state.copied = text; }, readText: async () => { check(); return state.copied; } } });
+            });
+            const names = ['save-close', 'cut', 'copy', 'paste', 'select-all', 'clear-text', 'word-wrap', 'clear-clipboard', ...isWithFiles ? ['delete-file'] : []];
+            for (const name of names) {
+                assert.equal(await page.isVisible(`#${name}-button`), false, name);
+            }
+            await openToolbarSettings(page);
+            assert.equal(await page.isVisible('#toolbar-items [data-name="delete-file"]'), isWithFiles);
+            for (const name of names) {
+                await page.locator(`#toolbar-items [data-name="${name}"] input`).check();
+            }
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.click('#settings-dialog .cancel');
+            const getState = () => page.textContent('#state');
+            const getCopied = () => page.evaluate(() => (window as any).copied as string);
+            const waitForState = (state: string) => page.waitForFunction((state) => document.querySelector('#state')!.textContent === state, state);
+            assert.equal(await page.isDisabled('#save-close-button'), true, 'nothing to save');
+
+            await page.fill('#editor', 'one two three');
+            await page.evaluate(() => { const editor = document.querySelector<HTMLTextAreaElement>('#editor')!; editor.focus(); editor.setSelectionRange(4, 7); });
+            await useMenu(page, 'copy-button');
+            await waitForState('Copied');
+            assert.equal(await getCopied(), 'two');
+            await useMenu(page, 'cut-button');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'one  three');
+            await useMenu(page, 'copy-button');
+            await waitForState('Nothing is selected');
+            await useMenu(page, 'paste-button');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'one two three');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), 'one  three', 'every command is one step');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), 'one two three');
+            await page.evaluate(() => { (window as any).copied = 'a\r\nb'; });
+            await useMenu(page, 'select-all-button');
+            await useMenu(page, 'paste-button');
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'a\nb');
+            await useMenu(page, 'clear-text-button');
+            assert.equal(await getText(page), '');
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), 'a\nb');
+            await useMenu(page, 'clear-clipboard-button');
+            await waitForState('Clipboard cleared');
+            assert.equal(await getCopied(), '');
+            await page.evaluate(() => { (window as any).isRefused = true; });
+            await useMenu(page, 'paste-button');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent!.startsWith('The browser doesn\'t allow it'));
+            await page.evaluate(() => { (window as any).isRefused = false; });
+
+            assert.equal(await page.getAttribute('#word-wrap-button', 'aria-pressed'), 'true');
+            await useMenu(page, 'word-wrap-button');
+            assert.equal(await page.getAttribute('#word-wrap-button', 'aria-pressed'), 'false');
+            assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#editor')!).whiteSpace), 'pre');
+            assert.equal(await page.isChecked('#editor-wrap'), false);
+            await useMenu(page, 'read-only-button');
+            assert.deepEqual(await Promise.all(['cut', 'paste', 'clear-text', 'copy', 'select-all'].map((name) => page.isDisabled(`#${name}-button`))), [true, true, true, false, false]);
+            await useMenu(page, 'read-only-button');
+
+            if (isWithFiles) {
+                await page.evaluate(() => Object.assign(window, { showSaveFilePicker: async () => (await navigator.storage.getDirectory()).getFileHandle('saved.cnp', { create: true }) }));
+                const getFiles = () => page.evaluate(async () => { const names: string[] = []; for await (const name of (await navigator.storage.getDirectory() as any).keys()) names.push(name); return names; });
+                const saveWithPassword = async () => {
+                    await page.fill('#new-password-dialog [name=password]', password);
+                    await page.fill('#new-password-dialog [name=confirmation]', password);
+                    await page.click('#new-password-dialog .primary');
+                };
+                assert.equal(await page.isDisabled('#delete-file-button'), true, 'there is no file');
+                await useMenu(page, 'save-close-button');
+                await saveWithPassword();
+                await waitForState('Saved and closed');
+                assert.deepEqual([await getText(page), await page.textContent('#file-name'), await getFiles()], ['', 'Unnamed.cnp', ['saved.cnp']]);
+                await page.fill('#editor', 'second');
+                await page.click('#save-button');
+                await saveWithPassword();
+                await waitForState('Saved');
+                await useMenu(page, 'delete-file-button');
+                await page.click('#message-dialog button:first-child');
+                assert.deepEqual([await getText(page), await getFiles()], ['second', ['saved.cnp']]);
+                await useMenu(page, 'delete-file-button');
+                await page.click('#message-dialog .primary');
+                await waitForState('File deleted');
+                assert.deepEqual([await getText(page), await page.textContent('#file-name'), await getFiles(), await page.isDisabled('#delete-file-button')], ['', 'Unnamed.cnp', [], true]);
+            }
+            assert.ok(await getState());
             await close(page);
         });
 
@@ -1758,7 +1852,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 const buttons = [...toolbar.querySelectorAll<HTMLElement>(':scope > button')].filter((button) => button.offsetParent);
                 const boxes = buttons.map((button) => button.getBoundingClientRect());
                 return {
-                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button:not([hidden])')].map((button) => button.id.replace('-button', '')),
+                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button:not([hidden], [data-off])')].map((button) => button.id.replace('-button', '')),
                     overflow: toolbar.scrollWidth - innerWidth,
                     hasNames: buttons.every((button) => button.querySelector('span')!.offsetWidth > 20),
                     gaps: boxes.slice(1, -1).map((box, index) => Math.round(box.left - boxes[index]!.right)),

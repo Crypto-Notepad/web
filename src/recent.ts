@@ -63,6 +63,17 @@ export function syncRecent(): void {
     }
 }
 
+/** The file is deleted */
+export async function removeRecent(handle: FileSystemFileHandle): Promise<void> {
+    await enqueue(async () => {
+        for (const record of await list()) {
+            if (await record.handle.isSameEntry(handle)) {
+                await store.remove(record.id);
+            }
+        }
+    }).catch(() => undefined);
+}
+
 /** The file is read again, so its new text is opened. Must be called right after a click, because the browser can ask about the access */
 async function readFile({ id, name, handle }: RecentRecord): Promise<OpenedFile> {
     if (!await isAccessAllowed(handle)) {
