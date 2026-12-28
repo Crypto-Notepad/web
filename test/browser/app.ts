@@ -245,7 +245,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             const file = readSample('v2.0.0.cnp').toString();
             for (const [content, message] of [
-                [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /not a Crypto Notepad file/]
+                [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /is empty, its saving was not finished/]
             ] as const) {
                 await select(page, '#open-button', toFile('note.cnp', content));
                 await page.waitForSelector('#message-dialog');
