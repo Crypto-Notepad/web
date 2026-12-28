@@ -106,6 +106,9 @@
         <span id="lines">Lines: 1</span>
         <span id="size" hidden></span>
         <span id="modified" hidden></span>
+        <span id="readonly" hidden></span>
+        <span id="wrap" hidden></span>
+        <span id="clipboard" hidden role="none" aria-live="off"></span>
     </footer>
 
     <dialog id="open-dialog" aria-labelledby="open-title">
@@ -442,6 +445,9 @@
                 <label><input type="checkbox" id="show-size">File size</label>
                 <label><input type="checkbox" id="show-lines">Lines</label>
                 <label><input type="checkbox" id="show-modified">Last change</label>
+                <label><input type="checkbox" id="show-readonly">Read-Only</label>
+                <label><input type="checkbox" id="show-wrap">Word Wrap</label>
+                <label><input type="checkbox" id="show-clipboard">Clipboard timer</label>
             </div>
             <h3>Toolbar</h3>
             <p class="hint">Commands that don't fit are in the More menu.</p>
