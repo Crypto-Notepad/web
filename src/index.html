@@ -95,6 +95,8 @@
         <strong id="state">Ready</strong>
         <span id="length">Length: 0</span>
         <span id="lines">Lines: 1</span>
+        <span id="size" hidden></span>
+        <span id="modified" hidden></span>
     </footer>
 
     <dialog id="open-dialog" aria-labelledby="open-title">
@@ -210,7 +212,7 @@
 
     {{GeneratorDialog}}
 
-    <dialog id="theme-dialog" aria-labelledby="theme-title">
+    <dialog id="theme-dialog" class="live" aria-labelledby="theme-title">
         <form autocomplete="off">
             <h2 tabindex="-1" autofocus>{{Themes}}<span id="theme-title">Colors</span></h2>
             <label class="field">
@@ -295,6 +297,10 @@
                             <option value="tabler">Tabler</option>
                         </select>
                     </label>
+                    <div class="option">
+                        <span>Toolbar</span>
+                        <button type="button" id="toolbar-edit">Customize…</button>
+                    </div>
                     <label class="option" id="recent-option" hidden>
                         <span id="recent-on-name">Recent files</span>
                         <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
@@ -393,6 +399,26 @@
             </div>
             <div class="buttons">
                 <button type="button" id="reset-settings">Reset to Defaults</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="toolbar-dialog" class="live" aria-labelledby="toolbar-title">
+        <form autocomplete="off">
+            <h2 tabindex="-1" autofocus>{{Settings}}<span id="toolbar-title">Toolbar and status bar</span></h2>
+            <h3>Status bar</h3>
+            <div class="checks">
+                <label><input type="checkbox" id="show-length">Length</label>
+                <label><input type="checkbox" id="show-size">File size</label>
+                <label><input type="checkbox" id="show-lines">Lines</label>
+                <label><input type="checkbox" id="show-modified">Last change</label>
+            </div>
+            <h3>Toolbar</h3>
+            <p class="hint">The other commands, and the ones that don't fit, are in the More menu.</p>
+            <ul id="toolbar-items"></ul>
+            <div class="buttons">
+                <button type="button" id="toolbar-reset">Standard toolbar</button>
                 <button type="button" class="cancel primary">Close</button>
             </div>
         </form>

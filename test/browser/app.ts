@@ -771,6 +771,117 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        const getToolbar = (page: Page) => page.evaluate(() => ['#toolbar > button', '#more-menu button'].map((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => !button.hidden).map((button) => button.id.replace('-button', '')).join()));
+        const openToolbarSettings = async (page: Page) => {
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            await page.waitForSelector('#toolbar-dialog[open]');
+        };
+
+        test('the buttons of the toolbar are selected and moved with a mouse and keys', async () => {
+            const page = await openApp(server.url, { viewport: { width: 1980, height: 800 } });
+            const standard = await getToolbar(page);
+            assert.deepEqual(standard, ['new,open,save,save-as,password,generator,export,undo,redo,date,read-only,lock,find,settings', '']);
+            await openToolbarSettings(page);
+            const row = (name: string) => page.locator(`#toolbar-items [data-name="${name}"]`);
+            assert.equal(await row('recent').isVisible(), false, 'recent files are off');
+            for (const name of ['password', 'generator', 'export', 'undo', 'redo', 'date', 'new']) {
+                await row(name).locator('input').uncheck();
+            }
+            assert.deepEqual(await getToolbar(page), ['open,save,save-as,read-only,lock,find,more,settings', 'new,password,generator,export,undo,redo,date']);
+            // With the keys, and the focus stays on the row
+            await row('find').locator('.handle').focus();
+            for (let i = 0; i < 20; i++) {
+                await page.keyboard.press('ArrowUp');
+            }
+            await page.keyboard.press('ArrowDown');
+            assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Move Find, 2 of 13');
+            // With the mouse, further than the window shows
+            await row('read-only').locator('.handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+            const handle = (await row('read-only').locator('.handle').boundingBox())!;
+            await page.mouse.move(handle.x + 10, handle.y + 10);
+            await page.mouse.down();
+            await page.mouse.move(handle.x + 10, 1, { steps: 5 });
+            await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'read-only');
+            await page.mouse.up();
+            const own = ['read-only,find,open,save,save-as,lock,more,settings', 'new,password,generator,export,undo,redo,date'];
+            assert.deepEqual(await getToolbar(page), own);
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.reload();
+            assert.deepEqual(await getToolbar(page), own, 'remembered');
+            await page.click('#read-only-button');
+            assert.equal(await page.isVisible('#read-only-tag'), true, 'the commands work');
+            await page.click('#more-button');
+            await page.click('#generator-button');
+            await page.click('#generator-dialog .cancel');
+            // The last ones don't fit in a narrow window
+            await page.setViewportSize({ width: 660, height: 800 });
+            await page.waitForFunction(() => document.querySelector('#more-menu #lock-button'));
+            const [toolbar, menu] = await getToolbar(page);
+            assert.ok(toolbar!.startsWith('read-only,find,open') && toolbar!.endsWith(',more,settings'), toolbar);
+            assert.ok(menu!.startsWith('new,password') && menu!.endsWith(',lock'), menu);
+            await page.setViewportSize({ width: 1980, height: 800 });
+            await openToolbarSettings(page);
+            await page.click('#toolbar-reset');
+            assert.deepEqual(await getToolbar(page), standard);
+            assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-toolbar')), null);
+            await close(page);
+        });
+
+        test('the buttons of the toolbar are moved with a finger on a phone', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 }, hasTouch: true });
+            const session = await page.context().newCDPSession(page);
+            await openToolbarSettings(page);
+            await page.locator('[data-name="undo"] input').check();
+            await page.locator('[data-name="undo"] .handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+            const box = (await page.locator('[data-name="undo"] .handle').boundingBox())!;
+            const touch = (type: string, y?: number) => session.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: y === undefined ? [] : [{ x: box.x + 15, y }] });
+            await touch('touchStart', box.y + 15);
+            const top = (await page.locator('#toolbar-dialog').boundingBox())!.y + 5;
+            for (let y = box.y; y > top; y -= 20) {
+                await touch('touchMove', y);
+            }
+            await touch('touchMove', top);
+            await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'undo');
+            await touch('touchEnd');
+            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,lock,find,more,settings', 'save-as,password,generator,export,redo,date,read-only']);
+            // There is no place for one more
+            await page.locator('[data-name="redo"] input').check();
+            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,redo,lock,more,settings', 'save-as,password,generator,export,date,read-only,find']);
+            assert.ok(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar > button')].every((button) => button.offsetWidth >= 44)));
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+            await close(page);
+        });
+
+        test('the items of the status bar are selected', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
+            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > *')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
+            assert.deepEqual(await getStatus(), ['Ready', 'Length: 0', 'Lines: 1']);
+            await openToolbarSettings(page);
+            await page.uncheck('#show-lines');
+            await page.check('#show-size');
+            await page.check('#show-modified');
+            assert.deepEqual(await getStatus(), ['Ready', 'Length: 0'], 'the note is not in a file');
+            await page.click('#toolbar-dialog .cancel');
+            await page.click('#settings-dialog .cancel');
+            const content = referenceEncrypt('a'.repeat(3000), password, null);
+            await open(page, content, password);
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value.length === 3000);
+            const expected = ['Ready', 'Length: 3000', `Size: ${(Buffer.byteLength(content) / 1024).toFixed(1)} KB`, 'Modified: …'];
+            assert.deepEqual(await getStatus(), expected);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+            // The same after a restart, when the note is read from the copy in the browser
+            await page.reload();
+            await page.waitForSelector('#lock-panel:not([hidden])');
+            assert.deepEqual(await getStatus(), ['Locked']);
+            await page.fill('#lock-panel [name=password]', password);
+            await page.press('#lock-panel [name=password]', 'Enter');
+            await page.waitForSelector('#editor:not([hidden])');
+            assert.deepEqual(await getStatus(), expected);
+            await close(page);
+        });
+
         /** Puts the text in the editor as if it was typed, without the focus in it */
         async function setText(page: Page, value: string, selection = 0) {
             await page.evaluate(([value, selection]) => {
@@ -1651,7 +1762,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Own theme…', 'Icons', 'Export', 'Import'],
+                general: ['Theme', 'Own theme…', 'Icons', 'Customize…', 'Export', 'Import'],
                 editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',

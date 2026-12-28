@@ -22,6 +22,8 @@ import { startSettingsStore } from './settings-store.ts';
 import { load, save as saveSetting } from './storage.ts';
 import { isOpenElsewhere, openInNewWindow, receiveFile, startOtherWindows } from './other-windows.ts';
 import { startMoreMenu } from './more-menu.ts';
+import { showStatus, startStatusBar } from './status-bar.ts';
+import { startToolbarItems } from './toolbar-items.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
 import { getAction, isFileLaunch, startShortcuts } from './shortcuts.ts';
@@ -39,6 +41,8 @@ interface Note {
     handle: FileSystemFileHandle | null;
     /** The last known content of the file, to notice that another program has changed it */
     fileContent: string | null;
+    /** When the file was changed last, null if it is not known */
+    modified: number | null;
     /** Null for a new note and while the note is locked */
     password: string | null;
     keyFile: KeyFile | null;
@@ -88,7 +92,7 @@ const buttons = {
 };
 
 function createNote(): Note {
-    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', needsSalt: false, textFileName: null };
+    return { name: 'Unnamed.cnp', handle: null, fileContent: null, modified: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', needsSalt: false, textFileName: null };
 }
 
 /** A new element for every note, so nothing of the old one is left, and Undo can't restore it */
@@ -131,9 +135,7 @@ function update(): void {
     get('#file-name').textContent = note.name;
     get('#changed-mark').hidden = !changed;
     document.title = `${changed ? '• ' : ''}${note.name} – ${appName}`;
-    get('#length').textContent = `Length: ${editor.value.length}`;
-    get('#lines').textContent = `Lines: ${editor.value.split('\n').length}`;
-    get('#length').hidden = get('#lines').hidden = locked !== null;
+    showStatus(locked ? null : { text: editor.value, content: note.fileContent, modified: note.modified });
     for (const button of Object.values(buttons)) {
         button.disabled = isBusy;
     }
@@ -258,7 +260,7 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         return { text: await decryptNote(content, password, form.keyFile, needsSalt ? form.input('salt').value : ''), password, keyFile: form.keyFile };
     });
     if (result) {
-        setNote({ ...createNote(), name: file.name, handle, fileContent: content, needsSalt, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
+        setNote({ ...createNote(), name: file.name, handle, fileContent: content, modified: file.lastModified, needsSalt, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
         setState('Ready');
         if (isOld && load('old-format-info') === null) {
             update();
@@ -339,7 +341,7 @@ async function restoreNote({ id, name, text, password, keyFile }: RestoredNote, 
     }
     forgetNote();
     const opened = await takeOpened(id);
-    const file = opened && { handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content };
+    const file = opened && { handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content, modified: opened.modified ?? null };
     setNote({ ...createNote(), ...file, name, password, keyFile }, text, true); // the copy of the old note is deleted by adopt
     note.savedText = null;
     setState('Restored, save the note');
@@ -451,7 +453,7 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
         state = result === 'downloaded' ? 'Saved to Downloads' : 'Saved';
     }
     const textFileName = note.textFileName;
-    note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, needsSalt: false, textFileName: null };
+    note = { ...note, name, handle, fileContent: encrypted, modified: Date.now(), password, keyFile, savedText: text, needsSalt: false, textFileName: null };
     setState(state);
     if (textFileName !== null) {
         update(); // the mark of the changes must not stay while the reminder is shown
@@ -620,7 +622,7 @@ async function showOpened(): Promise<void> {
 }
 
 function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile: boolean): void {
-    note = { ...createNote(), name: opened.name, handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content, savedText: null };
+    note = { ...createNote(), name: opened.name, handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content, modified: opened.modified ?? null, savedText: null };
     locked = { encrypted: opened.content, isChanged: restored.draft !== null, position: getKeptPosition() ?? { start: 0, end: 0, top: 0 }, restored };
     lockPanel.clear();
     get('.key-file', lockPanel.form).hidden = !usesKeyFile;
@@ -634,27 +636,29 @@ function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile:
 type FileState = 'same' | 'changed' | 'not-allowed' | 'missing' | 'damaged';
 
 /** Reads the file again, because it could be changed while the app was closed */
-async function readAgain(handle: FileSystemFileHandle, restored: RestoredFile, kept: string): Promise<{ content: string; state: FileState }> {
+async function readAgain(handle: FileSystemFileHandle, restored: RestoredFile, kept: string): Promise<{ content: string; state: FileState; modified?: number }> {
     restored.isAllowed ??= await isAccessAllowed(handle);
     if (!restored.isAllowed) {
         return { content: kept, state: 'not-allowed' };
     }
     let content: string;
+    let modified: number;
     try {
         const file = await handle.getFile();
         if (file.size > maxFileSize) {
             return { content: kept, state: 'damaged' };
         }
         content = await file.text();
+        modified = file.lastModified;
     } catch {
         return { content: kept, state: 'missing' };
     }
     if (content === kept) {
-        return { content, state: 'same' };
+        return { content, state: 'same', modified };
     }
     try {
         await run('getInfo', content);
-        return { content, state: 'changed' };
+        return { content, state: 'changed', modified };
     } catch {
         return { content: kept, state: 'damaged' };
     }
@@ -667,7 +671,7 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
     update();
     const result = await lockPanel.submit(async () => {
         // With unsaved changes the file is compared when they are saved, as always
-        const file = note.handle && !draft ? await readAgain(note.handle, restored, encrypted) : { content: encrypted, state: 'same' as FileState };
+        const file = note.handle && !draft ? await readAgain(note.handle, restored, encrypted) : { content: encrypted, state: 'same' as FileState, modified: undefined };
         const { usesKeyFile } = await run('getInfo', draft?.copy ?? file.content);
         get('.key-file', lockPanel.form).hidden = !usesKeyFile;
         const keyFile = usesKeyFile ? lockPanel.keyFile : null;
@@ -678,9 +682,9 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
         return { ...file, ...opened, keyFile };
     });
     if (result) {
-        const { content, state, text, session, keyFile } = result;
+        const { content, state, modified = note.modified, text, session, keyFile } = result;
         const isLost = state === 'missing' || state === 'damaged';
-        setNote({ ...note, handle: isLost ? null : note.handle, fileContent: content, password, keyFile, savedText: null }, text, true);
+        setNote({ ...note, handle: isLost ? null : note.handle, fileContent: content, modified, password, keyFile, savedText: null }, text, true);
         if (draft || isLost) {
             note.savedText = null;
         }
@@ -804,6 +808,8 @@ function start(): void {
         return;
     }
     startTheme();
+    startToolbarItems(); // it copies the icons, so it is before the sets
+    startStatusBar();
     startIconSets();
     addEventListeners();
     startGenerator(() => !isBusy);
@@ -826,7 +832,7 @@ function start(): void {
     const isWithFile = isFileLaunch(location.href);
     const isShortcut = isWithFile || getAction(location.href) !== null; // the user wants another note
     const opened = startOpened({
-        getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle },
+        getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle, modified: note.modified },
         getPosition: () => locked ? locked.position : getPosition()
     });
     void startDrafts({

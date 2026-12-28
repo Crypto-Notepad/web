@@ -205,6 +205,7 @@ h1 {
 @media (max-width: 640px) {
     #toolbar button {
         flex: 1 1 44px;
+        min-width: 44px;
         padding: 0;
     }
 
@@ -416,6 +417,10 @@ footer > * {
 
 footer span {
     border-left: 1px solid var(--line);
+}
+
+footer.long {
+    flex-wrap: wrap;
 }
 
 #state {

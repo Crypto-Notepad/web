@@ -120,7 +120,7 @@ export function testOpened(engine: BrowserType): void {
             const page = await newPage(context);
             await openNote(page);
             const [record] = await getRecords(page);
-            assert.deepEqual(Object.keys(record!).sort(), ['content', 'handle', 'id', 'name', 'used']);
+            assert.deepEqual(Object.keys(record!).sort(), ['content', 'handle', 'id', 'modified', 'name', 'used']);
             assert.equal(referenceDecrypt(record!.content, password, null), text);
             const storage = JSON.stringify([record, await page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }])]);
             assert.ok(!storage.includes('First line') && !storage.includes(password), 'the text or the password is kept in clear');

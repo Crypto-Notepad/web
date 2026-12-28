@@ -5,6 +5,7 @@
 * Files saved by versions older than 2.0.0 can be opened
 * The installed app opens .cnp files with a double click, in Chrome and Edge on a computer
 * Up to three themes with your own colors, and two more sets of icons
+* Select the buttons of the toolbar and their order, and the items of the status bar
 * Export and import of the settings as a file, to move them to another device
 * A list of recent files, off by default. Only names are kept, never the text
 * A warning if a note is already open in another window
