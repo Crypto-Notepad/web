@@ -1,5 +1,5 @@
 import { get } from './dialogs.ts';
-import { arrangeToolbar, commandNames, getCommand, getStandardItems } from './more-menu.ts';
+import { arrangeToolbar, commandNames, getCommand, getStandardItems, isUsual } from './more-menu.ts';
 import { formatItems, type PanelItem, parseItems } from './panel-items.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
@@ -11,7 +11,7 @@ function convertOldItems(): string | null {
         return null;
     }
     remove('toolbar');
-    const items = parseItems(text, commandNames);
+    const items = parseItems(text, commandNames.filter(isUsual)); // there were no others
     const result = formatItems([...items.filter(({ isShown }) => isShown), ...items.filter(({ isShown }) => !isShown)].map(({ name }) => ({ name, isShown: true })));
     save('commands', result);
     return result;
@@ -144,7 +144,7 @@ export function startToolbarItems(): void {
     };
     const read = () => {
         const text = load('commands') ?? convertOldItems();
-        const items = text === null ? null : parseItems(text, commandNames, true);
+        const items = text === null ? null : parseItems(text, commandNames, isUsual);
         arrangeToolbar(items);
         showItems(items ?? getStandardItems());
     };

@@ -19,6 +19,7 @@ declare global {
     }
     interface FileSystemFileHandle {
         requestPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>;
+        remove?(): Promise<void>;
     }
     interface DataTransferItem {
         getAsFileSystemHandle?(): Promise<FileSystemHandle | null>;
@@ -29,6 +30,8 @@ declare global {
 }
 
 export const canSaveToSameFile = window.showSaveFilePicker !== undefined && window.showOpenFilePicker !== undefined;
+
+export const canDeleteFile = canSaveToSameFile && 'remove' in FileSystemFileHandle.prototype;
 
 // Phones don't know this type of files and could make all of them unavailable
 const isPhone = matchMedia('(pointer: coarse)').matches;

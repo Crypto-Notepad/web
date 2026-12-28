@@ -2,7 +2,11 @@ import { get } from './dialogs.ts';
 import type { PanelItem } from './panel-items.ts';
 
 /** The commands that can be moved. The settings stay in their place, so they are always found */
-export const commandNames = ['new', 'open', 'save', 'recent', 'save-as', 'password', 'generator', 'export', 'undo', 'redo', 'date', 'read-only', 'lock', 'find'];
+export const commandNames = ['new', 'open', 'save', 'recent', 'save-as', 'save-close', 'delete-file', 'password', 'generator', 'export', 'undo', 'redo',
+    'cut', 'copy', 'paste', 'select-all', 'clear-text', 'date', 'word-wrap', 'read-only', 'clear-clipboard', 'lock', 'find'];
+/** They are off until the user turns them on */
+const rareNames = ['save-close', 'delete-file', 'cut', 'copy', 'paste', 'select-all', 'clear-text', 'word-wrap', 'clear-clipboard'];
+export const isUsual = (name: string) => !rareNames.includes(name);
 const mainNames = ['new', 'open', 'save', 'lock', 'find'];
 
 const phone = matchMedia('(max-width: 640px)');
@@ -15,7 +19,7 @@ export const getCommand = (name: string) => get(`#${name}-button`);
 /** On a phone the main commands are the first ones, so they stay on the toolbar when the user changes something */
 export function getStandardItems(): PanelItem[] {
     const names = phone.matches ? [...mainNames, ...commandNames.filter((name) => !mainNames.includes(name))] : commandNames;
-    return names.map((name) => ({ name, isShown: true }));
+    return names.map((name) => ({ name, isShown: isUsual(name) }));
 }
 
 /** Null for the standard ones, which depend on the size of the window */
@@ -72,6 +76,7 @@ export function startMoreMenu(): void {
                     menu.append(command);
                 }
             }
+            menu.append(...menu.querySelectorAll('[data-off]')); // the first one must be a visible one
             button.hidden = !menu.querySelector(visible);
         };
         menu.classList.toggle('standard', !customItems);
