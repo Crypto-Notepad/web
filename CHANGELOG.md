@@ -3,6 +3,7 @@
 ## Unreleased
 
 * The **More** menu fits in a low window and on a phone in landscape orientation
+* Notes can be saved in the app installed with Safari on a Mac
 
 ## 0.9.0-beta (2026-12-28)
 
