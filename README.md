@@ -13,7 +13,7 @@
 
 [![screenshot](https://raw.githubusercontent.com/wiki/Crypto-Notepad/web/images/main.png)](https://crypto-notepad.github.io/web/)
 
-> This is an alpha version. Keep copies of important notes.
+> This is a beta version. Keep copies of important notes.
 
 ## Features
 
@@ -21,6 +21,7 @@
 * Optional key file in addition to the password
 * Unsaved changes of a note with a password are kept encrypted if the page is closed, and can be restored
 * Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
+* Search and replace
 * Password generator: random passwords and passphrases, the same as in the Windows app
 * Opens text files to encrypt them, and exports a note to a text file (not encrypted, after a warning)
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
