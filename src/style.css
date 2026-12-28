@@ -696,8 +696,50 @@ fieldset:disabled button {
     margin: 8px 0 8px;
 }
 
-#settings-dialog .field > span {
-    flex: 0 0 5.5em;
+/* The name and the explanation are on the left, the list or the checkbox is on the right */
+.option {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0 14px;
+    min-height: 40px;
+    margin-bottom: 10px;
+}
+
+.option small {
+    grid-column: 1;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.option :is(select, input) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.option:not(:has(small)) :is(select, input) {
+    grid-row: 1;
+}
+
+.option select {
+    width: 180px;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+    font-size: 16px; /* iPhone enlarges the page if it is smaller */
+}
+
+#security-settings select {
+    width: 130px;
+}
+
+.option select:focus {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: 0;
 }
 
 #settings-dialog .group > .buttons {
@@ -721,7 +763,8 @@ fieldset:disabled button {
     margin-bottom: 4px;
 }
 
-.check input {
+.check input,
+.option input {
     flex: none;
     width: 20px;
     height: 20px;
