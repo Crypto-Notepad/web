@@ -13,8 +13,6 @@
 
 [![screenshot](https://raw.githubusercontent.com/wiki/Crypto-Notepad/web/images/main.png)](https://crypto-notepad.github.io/web/)
 
-> This is a beta version. Keep copies of important notes.
-
 ## Features
 
 * AES-256 encryption with Argon2id password hashing
