@@ -357,6 +357,77 @@ export function testOpened(engine: BrowserType): void {
             await close(context);
         });
 
+        test('the last key file is remembered only if it is turned on', { skip: engine.name() !== 'chromium' }, async () => {
+            const context = await newContext(true);
+            const page = await newPage(context);
+            const key = 'key file';
+            await page.evaluate(async ([content, key]) => {
+                await (window as any).writeTestFile(content);
+                const stream = await (await (await navigator.storage.getDirectory()).getFileHandle('key.bin', { create: true })).createWritable();
+                await stream.write(key!);
+                await stream.close();
+            }, [referenceEncrypt(text, password, hashKeyFile(Buffer.from(key))), key]);
+            await context.addInitScript(() => {
+                const openNote = window.showOpenFilePicker!;
+                window.showOpenFilePicker = async () => document.querySelector('dialog[open], #lock-panel:not([hidden])') ? [await (await navigator.storage.getDirectory()).getFileHandle('key.bin')] : openNote();
+            });
+            await page.reload();
+            const setOn = async (isOn: boolean) => {
+                await page.click('#settings-button');
+                await page.click('#files-tab');
+                await page.setChecked('#keep-key-file', isOn);
+                await page.click('#settings-dialog .cancel');
+            };
+            const getName = (form: string) => page.inputValue(`${form} .key-file input`);
+            const startOpening = async () => {
+                await page.click('#open-button');
+                await page.waitForSelector('#open-dialog[open]');
+                await page.waitForTimeout(200);
+            };
+            await page.click('#settings-button');
+            await page.click('#files-tab');
+            assert.equal(await page.isChecked('#keep-key-file'), false);
+            await page.click('#settings-dialog .cancel');
+            await setOn(true);
+            await startOpening();
+            assert.equal(await getName('#open-dialog'), '');
+            await page.click('#open-dialog .select-key-file');
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#open-dialog .key-file input')!.value === 'key.bin');
+            await page.click('#open-dialog .cancel');
+            await startOpening();
+            assert.equal(await getName('#open-dialog'), 'key.bin');
+            await page.click('#open-dialog .clear-key-file');
+            await page.fill('#open-dialog [name=password]', password);
+            await page.click('#open-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent === 'Select the key file of this note.', undefined);
+            await page.click('#open-dialog .cancel');
+            await startOpening();
+            await enterPassword(page, '#open-dialog');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await page.inputValue('#editor'), text);
+            await waitForRecords(page, (records) => records.length === 1);
+            // After a restart too, and only the name and the access are kept
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#lock-panel .key-file input')!.value === 'key.bin');
+            await unlock(page, text);
+            // The file has disappeared
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#lock-panel .key-file input')!.value === 'key.bin');
+            await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('key.bin'));
+            await enterPassword(page, '#lock-panel');
+            await page.waitForFunction(() => document.querySelector('#lock-panel .error')!.textContent!.startsWith('Unable to read the key file "key.bin", select it again.'));
+            assert.equal(await getName('#lock-panel'), '');
+            await setOn(false);
+            await setOn(true);
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForTimeout(200);
+            assert.equal(await getName('#lock-panel'), '', 'turning it off deletes it');
+            await close(context);
+        });
+
         test('works without a storage', async () => {
             const context = await newContext();
             await context.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open: () => { throw new Error('No storage'); } } }); });

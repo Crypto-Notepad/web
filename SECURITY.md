@@ -26,6 +26,7 @@ Only the latest version gets fixes.
 * Copies that stay: the copy of unsaved changes is kept until the note is saved or you delete it, also if the page is closed. A note without a password has no copy. Turn the setting off if you don't want any, it deletes the copies.
 * The opened note that stays in the browser: it is there until you start or open another note, and after the window is closed, for up to a week or until the next note is opened. On a computer that is used by several people turn off **Remember the opened note**, it deletes the kept notes.
 * The list of recent files, if you turn it on: the names of the last ten notes and the times are not encrypted, and anybody who uses this browser can see them. The text is not there. Turning it off deletes the list.
+* The last key file, if you turn it on: its name can be seen by anybody who uses this browser, and the browser keeps the access to it, but not its content. Turning it off deletes it.
 * Traces in the memory: browsers don't let an app clear the memory with a password or text reliably.
 
 ## How it is checked

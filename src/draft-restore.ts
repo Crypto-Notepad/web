@@ -65,12 +65,15 @@ async function offer(record: DraftRecord, number: number, count: number, apply: 
     const result = await showForm('restore-dialog', (form) => {
         get('#restore-title').textContent = count > 1 ? `Restore unsaved changes (${number} of ${count})` : 'Restore unsaved changes';
         get('.key-file', form.form).hidden = !usesKeyFile;
+        if (usesKeyFile) {
+            void form.suggestKeyFile();
+        }
     }, async (form) => {
         const password = form.input('password').value;
-        if (usesKeyFile && !form.keyFile) {
+        const keyFile = usesKeyFile ? await form.readKeyFile() : null;
+        if (usesKeyFile && !keyFile) {
             throw new Error('Select the key file of this note.');
         }
-        const keyFile = usesKeyFile ? form.keyFile : null;
         return { ...await decryptDraft(record, password, keyFile), password, keyFile };
     });
     deleteButton.removeEventListener('click', onDelete);

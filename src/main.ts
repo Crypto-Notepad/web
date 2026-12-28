@@ -9,6 +9,7 @@ import { explainDownload } from './download-info.ts';
 import { isReadOnly, refreshEditorCommands, startEditorCommands } from './editor-commands.ts';
 import { startEditorOptions } from './editor-options.ts';
 import { canDeleteFile, canSaveToSameFile, download, getDroppedFile, isAccessAllowed, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import { startKeyFileMemory } from './key-file-memory.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
@@ -258,12 +259,16 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         get('#open-title').textContent = file.name;
         get('.key-file', form.form).hidden = !usesKeyFile;
         get('#salt-field').hidden = !needsSalt;
+        if (usesKeyFile) {
+            void form.suggestKeyFile();
+        }
     }, async (form) => {
         const password = form.input('password').value;
-        if (usesKeyFile && !form.keyFile) {
+        const keyFile = await form.readKeyFile();
+        if (usesKeyFile && !keyFile) {
             throw new Error('Select the key file of this note.');
         }
-        return { text: await decryptNote(content, password, form.keyFile, needsSalt ? form.input('salt').value : ''), password, keyFile: form.keyFile };
+        return { text: await decryptNote(content, password, keyFile, needsSalt ? form.input('salt').value : ''), password, keyFile };
     });
     if (result) {
         setNote({ ...createNote(), name: file.name, handle, fileContent: content, modified: file.lastModified, needsSalt, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
@@ -653,6 +658,9 @@ function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile:
     locked = { encrypted: opened.content, isChanged: restored.draft !== null, position: getKeptPosition() ?? { start: 0, end: 0, top: 0 }, restored };
     lockPanel.clear();
     get('.key-file', lockPanel.form).hidden = !usesKeyFile;
+    if (usesKeyFile) {
+        void lockPanel.suggestKeyFile();
+    }
     setState('Locked');
     update();
     if (!document.querySelector('dialog[open]')) {
@@ -701,7 +709,7 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
         const file = note.handle && !draft ? await readAgain(note.handle, restored, encrypted) : { content: encrypted, state: 'same' as FileState, modified: undefined };
         const { usesKeyFile } = await run('getInfo', draft?.copy ?? file.content);
         get('.key-file', lockPanel.form).hidden = !usesKeyFile;
-        const keyFile = usesKeyFile ? lockPanel.keyFile : null;
+        const keyFile = usesKeyFile ? await lockPanel.readKeyFile() : null;
         if (usesKeyFile && !keyFile) {
             throw new Error('Select the key file of this note.');
         }
@@ -850,6 +858,7 @@ function start(): void {
     startEditorCommands(() => editor, update, setState);
     startLockSettings();
     startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
+    startKeyFileMemory();
     startSettingsStore();
     startClipboardClear(setState);
     startAutoLock({
