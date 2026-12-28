@@ -245,13 +245,56 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             const file = readSample('v2.0.0.cnp').toString();
             for (const [content, message] of [
-                [readSample('v1.8.0.cnp'), /older than 2\.0\.0/], [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /not a Crypto Notepad file/]
+                [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /not a Crypto Notepad file/]
             ] as const) {
                 await select(page, '#open-button', toFile('note.cnp', content));
                 await page.waitForSelector('#message-dialog');
                 assert.match((await page.textContent('#message-text'))!, message);
                 await page.click('#message-dialog .primary');
             }
+            await close(page);
+        });
+
+        test('opens files of the versions before 2.0.0, and saves them in the new format', async () => {
+            const page = await openApp();
+            await open(page, readSample('v1.8.0.cnp'), 'wrong');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent!.startsWith('Invalid password, or the file is damaged.'));
+            assert.equal(await page.isVisible('#salt-field'), false);
+            assert.equal(await page.isVisible('#open-dialog .key-file'), false);
+            await page.fill('#open-dialog [name=password]', samplePassword);
+            await page.click('#open-dialog .primary');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /older version.*converted to the new format/s);
+            await page.click('#message-dialog .primary');
+            assert.equal(await getText(page), sampleText);
+            assert.equal(await isChanged(page), false);
+            // It is remembered as any other note
+            await page.reload();
+            await page.waitForSelector('#lock-panel');
+            await page.fill('#lock-panel [name=password]', samplePassword);
+            await page.click('#lock-panel .primary');
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await getText(page), sampleText);
+            const saved = await download(page, () => page.click('#save-button'));
+            assert.equal(referenceDecrypt(saved.content, samplePassword, null), sampleText);
+
+            // The oldest files have no salt inside
+            await open(page, readSample('v1.1.2.cnp'), samplePassword);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await page.isVisible('#message-dialog'), false, 'the message is shown once');
+            assert.equal(await getText(page), sampleText);
+            await select(page, '#open-button', toFile('own salt.cnp', readSample('v1.1.2 own salt.cnp')));
+            await page.waitForSelector('#salt-field');
+            await page.fill('#open-dialog [name=password]', samplePassword);
+            await page.click('#open-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent !== '');
+            await page.fill('#open-dialog [name=salt]', '001122AABBCC');
+            await page.click('#open-dialog .primary');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await getText(page), sampleText);
+            await page.reload(); // the salt is never kept, so neither is the note until it is saved
+            await page.waitForTimeout(400);
+            assert.equal(await page.isVisible('#lock-panel'), false);
             await close(page);
         });
 
@@ -401,7 +444,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             // A note is never opened as a text
             const sample = readSample('v2.0.0.cnp').toString();
             for (const [name, content, message] of [
-                ['damaged.cnp', sample.slice(0, -8), /damaged/], ['old.cnp', readSample('v1.8.0.cnp'), /older than 2\.0\.0/], ['plain.cnp', 'Hello', /not a Crypto Notepad file/],
+                ['damaged.cnp', sample.slice(0, -8), /damaged/], ['plain.cnp', 'Hello', /not a Crypto Notepad file/],
                 ['renamed.txt', sample.slice(0, -8), /damaged/], ['renamed.txt', sample.replace('CNP2', 'CNP3'), /newer version/], ['UPPER.CNP', 'Text', /not a Crypto Notepad file/]
             ] as const) {
                 await selectText(page, name, content);

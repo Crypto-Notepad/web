@@ -1,7 +1,7 @@
 // The CNP2 file format, see docs/file-format.md. It must stay the same as in the Windows app
 import { argon2id } from 'hash-wasm';
 
-export type CnpErrorCode = 'not-cnp' | 'old-format' | 'newer-version' | 'damaged' | 'key-file-needed' | 'wrong-password';
+export type CnpErrorCode = 'not-cnp' | 'old-format' | 'newer-version' | 'damaged' | 'key-file-needed' | 'wrong-password' | 'old-wrong-password';
 
 export class CnpError extends Error {
     readonly code: CnpErrorCode;
@@ -257,7 +257,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** Returns null if the text is not Base64. Line breaks and spaces are allowed, as in the Windows app */
-function fromBase64(text: string): Bytes | null {
+export function fromBase64(text: string): Bytes | null {
     text = text.replace(/[ \t\r\n]+/g, '');
     if (text.length % 4 !== 0) {
         return null;

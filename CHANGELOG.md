@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Files saved by versions older than 2.0.0 can be opened
+
 ## 0.9.2-beta (2026-12-28)
 
 * The opened note stays after a reload, a restart or an update: it is shown locked

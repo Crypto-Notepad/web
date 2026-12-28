@@ -105,6 +105,10 @@
                     {{EyeButton}}
                 </div>
                 <div class="field key-file" data-placeholder="Key file">{{KeyFileField}}</div>
+                <div id="salt-field" hidden>
+                    <div class="field"><input type="text" name="salt" placeholder="Salt (optional)" aria-label="Salt (optional)" aria-describedby="salt-info" {{private}}></div>
+                    <p class="hint" id="salt-info">This file is from version 1.1.2 or older. If the password doesn't match, enter the salt from the settings of that version. It could be the MAC address of the computer.</p>
+                </div>
                 <p class="error" role="alert"></p>
                 <div class="buttons">
                     <button type="button" class="cancel">Cancel</button>
