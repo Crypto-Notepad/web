@@ -40,7 +40,7 @@ const bundleMain = (isSingleFile) => bundle('main.ts', {
 const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
 
 // The colors are the same as in the Fluent Color set of the Windows app
-const colors = { New: 'green', Open: 'amber', Recent: 'green', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
+const colors = { New: 'green', Open: 'amber', Recent: 'green', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Themes: 'amber', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
 const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [name, size, ...path] = line.split(' ');
     return [name, { size, path: path.join(' ') }];

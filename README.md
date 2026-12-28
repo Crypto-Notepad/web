@@ -29,7 +29,7 @@
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * In Chrome and Edge on a computer the installed app opens `.cnp` files with a double click, and there is a list of recent files (off by default)
-* Light and dark themes, computers and phones
+* Light and dark themes, or up to three with your own colors. Computers and phones
 * Settings of the editor: font, text size, word wrap, right-to-left reading. Undo, Redo, Insert Date Time and Read-Only for phones too
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).

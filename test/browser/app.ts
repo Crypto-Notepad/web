@@ -604,6 +604,89 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('themes with own colors are made, renamed, remembered and deleted', async () => {
+            const page = await openApp(server.url, { viewport: { width: 1000, height: 640 }, colorScheme: 'dark' });
+            const other = await page.context().newPage();
+            await other.goto(server.url);
+            const getColors = (target = page) => target.evaluate(() => ['header', '#toolbar', '#more-menu', '#editor', '#find-panel', 'footer', '#theme-dialog'].map((selector) => {
+                const element = document.querySelector(selector === '#editor' ? 'main' : selector)!;
+                return [getComputedStyle(element).backgroundColor, getComputedStyle(document.querySelector(selector)!).color].map((color) => color === 'rgba(0, 0, 0, 0)' ? '' : color).join(' ');
+            }));
+            const getOptions = () => page.locator('#theme-select option').allTextContents();
+            const setCode = async (label: string, code: string) => {
+                await page.getByLabel(`${label}, code of the color`).fill(code);
+                await page.getByLabel(`${label}, code of the color`).press('Tab');
+            };
+            const standard = await getColors();
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            assert.equal(await page.isVisible('#settings-dialog'), false, 'the page is seen');
+            assert.equal(await page.inputValue('#theme-name'), 'Dark');
+            assert.equal(await page.isDisabled('#theme-name'), true);
+            assert.equal(await page.isDisabled('#theme-delete'), true);
+            // A standard theme is not changed, the user gets a copy
+            await setCode('Editor, background', 'rgb(1, 2, 3)');
+            assert.equal(await page.inputValue('#theme-name'), 'My theme');
+            await setCode('Editor, text', '#ABC');
+            await setCode('Toolbar, background', '#102030');
+            await setCode('Search, background', '#FFFFFF');
+            assert.match((await page.textContent('#theme-info'))!, /hard to read/);
+            await setCode('Search, text', '#000001');
+            assert.equal(await page.textContent('#theme-info'), '');
+            await page.getByLabel('Status, background', { exact: true }).fill('#405060');
+            await setCode('Windows, background', 'not a color');
+            assert.match((await page.textContent('#theme-info'))!, /^Enter a color like/);
+            assert.equal(await page.getByLabel('Windows, background, code of the color').inputValue(), '#2B2B2B');
+            const own = await getColors();
+            assert.deepEqual(own, ['rgb(16, 32, 48) rgb(220, 220, 220)', 'rgb(16, 32, 48) rgb(220, 220, 220)', 'rgb(43, 43, 43) rgb(220, 220, 220)', 'rgb(1, 2, 3) rgb(170, 187, 204)',
+                'rgb(255, 255, 255) rgb(0, 0, 1)', 'rgb(64, 80, 96) rgb(220, 220, 220)', 'rgb(43, 43, 43) rgb(220, 220, 220)']);
+            await other.waitForFunction(() => document.documentElement.hasAttribute('data-custom-theme'));
+            assert.deepEqual(await getColors(other), own, 'other windows follow');
+            // Names
+            const rename = async (name: string) => { await page.fill('#theme-name', name); await page.press('#theme-name', 'Tab'); };
+            await rename('dark');
+            assert.equal(await page.textContent('#theme-dialog .error'), 'This name is already used.');
+            await rename('<b>Ніч</b> / 1:2');
+            assert.equal(await page.textContent('#theme-dialog .error'), '');
+            await page.click('#theme-new');
+            await page.click('#theme-new');
+            assert.equal(await page.isDisabled('#theme-new'), true);
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]'); // back in the settings
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
+            // With three themes the standard ones can only be selected
+            await page.selectOption('#theme-select', 'light');
+            assert.equal(await page.evaluate(() => document.documentElement.getAttribute('style')?.includes('--panel') ?? false), false);
+            await page.click('#theme-edit');
+            assert.equal(await page.getByLabel('Editor, background', { exact: true }).isDisabled(), true);
+            assert.match((await page.textContent('#theme-info'))!, /already have 3/);
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.selectOption('#theme-select', '<b>Ніч</b> / 1:2');
+            await page.reload();
+            assert.deepEqual(await getColors(), own, 'remembered');
+            // The reset returns to the standard theme, and doesn't delete the themes
+            await page.click('#settings-button');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => !document.documentElement.hasAttribute('data-custom-theme'));
+            assert.deepEqual(await getColors(), standard);
+            await page.selectOption('#theme-select', 'My theme 2');
+            await page.click('#theme-edit');
+            await page.click('#theme-delete');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#theme-name')!.value === 'Dark');
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme']);
+            assert.deepEqual(await getColors(), standard);
+            // Damaged settings do no harm
+            await page.evaluate(() => { localStorage.setItem('crypto-notepad-themes', 'x:1/%E0:2'); localStorage.setItem('crypto-notepad-theme', 'x'); });
+            await page.reload();
+            assert.deepEqual(await getColors(), standard);
+            await close(page);
+        });
+
         /** Puts the text in the editor as if it was typed, without the focus in it */
         async function setText(page: Page, value: string, selection = 0) {
             await page.evaluate(([value, selection]) => {
@@ -1483,7 +1566,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                general: ['Theme', 'Own theme…', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
                     'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
