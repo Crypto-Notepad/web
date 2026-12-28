@@ -1,23 +1,25 @@
 import { startAutoLock } from './auto-lock.ts';
-import { offerRestore, type RestoredNote } from './draft-restore.ts';
-import { flushDraft, forgetDraft, startDrafts, syncDrafts } from './drafts.ts';
+import { decryptDraft, offerRestore, type RestoredNote } from './draft-restore.ts';
+import { type DraftRecord, listDrafts, removeDraft } from './draft-store.ts';
+import { adoptDraft, areChangesKept, flushDraft, forgetDraft, holdDraft, isKeeping, startDrafts, syncDrafts } from './drafts.ts';
 import { startClipboardClear } from './clipboard-clear.ts';
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
 import { explainDownload } from './download-info.ts';
 import { isReadOnly, refreshEditorCommands, startEditorCommands } from './editor-commands.ts';
 import { startEditorOptions } from './editor-options.ts';
-import { canSaveToSameFile, download, getDroppedFile, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
+import { canSaveToSameFile, download, getDroppedFile, isAccessAllowed, type OpenedFile, pickFile, pickSaveTarget, requestWriting, toFileName, writeFile } from './files.ts';
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
 import { startLockSettings } from './lock-settings.ts';
+import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startSettings } from './settings.ts';
 import { startSettingsReset } from './settings-reset.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
-import { startShortcuts } from './shortcuts.ts';
+import { getAction, startShortcuts } from './shortcuts.ts';
 import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
 import { startTheme } from './theme.ts';
 import { getDevice } from './device.ts';
@@ -46,13 +48,23 @@ interface Note {
 interface LockedNote {
     encrypted: string;
     isChanged: boolean;
-    selection: [number, number];
-    scrollTop: number;
+    position: Position;
+    /** The note was opened before a restart, so its file can be different now */
+    restored: RestoredFile | null;
+}
+
+interface RestoredFile {
+    /** The changes that were not saved, and the right on them */
+    draft: DraftRecord | null;
+    releaseDraft: () => void;
+    /** The answer of the user to the question of the browser about the file, null before it */
+    isAllowed: boolean | null;
 }
 
 let note = createNote();
 let locked: LockedNote | null = null;
 let isBusy = false;
+let isReloading = false;
 let editor = createEditor('');
 
 const lockPanel = new PasswordForm(get<HTMLFormElement>('#lock-panel'));
@@ -126,6 +138,7 @@ function update(): void {
     lockPanel.form.hidden = locked === null;
     refreshEditorCommands(isBusy, locked !== null);
     refreshFind();
+    syncOpened();
     syncDrafts();
 }
 
@@ -148,9 +161,19 @@ async function runCommand(errorTitle: string, command: () => Promise<unknown>): 
     }
 }
 
+/** The note is closed, so it is not shown after a restart */
+function forgetNote(): void {
+    forgetOpened();
+    if (locked?.restored?.draft) {
+        // The right is given back only after it, otherwise another page could take the copy
+        void removeDraft(locked.restored.draft.id).catch(() => undefined).finally(locked.restored.releaseDraft);
+    }
+}
+
 /** The saved copy of unsaved changes is deleted, unless it is the same note that is unlocked again */
 function setNote(newNote: Note, text: string, isSameNote = false): void {
     if (!isSameNote) {
+        forgetNote();
         forgetDraft();
     }
     note = newNote;
@@ -260,12 +283,15 @@ async function exportText(): Promise<void> {
     }
 }
 
-/** A note from a saved copy of unsaved changes. It is not connected to a file, so saving asks where to save it */
-async function restoreNote({ name, text, password, keyFile }: RestoredNote, adopt: () => Promise<boolean>): Promise<boolean> {
+/** A note from a saved copy of unsaved changes. If its file is not known, saving asks where to save it */
+async function restoreNote({ id, name, text, password, keyFile }: RestoredNote, adopt: () => Promise<boolean>): Promise<boolean> {
     if (!await confirmClosing()) {
         return false;
     }
-    setNote({ ...createNote(), name, password, keyFile }, text, true); // the copy of the old note is deleted by adopt
+    forgetNote();
+    const opened = await takeOpened(id);
+    const file = opened && { handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content };
+    setNote({ ...createNote(), ...file, name, password, keyFile }, text, true); // the copy of the old note is deleted by adopt
     note.savedText = null;
     setState('Restored, save the note');
     if (!await adopt()) {
@@ -311,9 +337,12 @@ function checkNewPassword(form: PasswordForm): string {
     return password;
 }
 
-/** Returns false if the note is not saved */
-async function save(asNewFile = false): Promise<boolean> {
-    let { name, handle, password, keyFile } = note;
+/**
+ * Returns false if the note is not saved
+ * @param newKey Used from now on, but only if the note is saved. So the password in the app is always the password of the file
+ */
+async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'> | null = null): Promise<boolean> {
+    let { name, handle, password, keyFile } = { ...note, ...newKey };
     if (password === null) {
         const settings = await askNewPassword();
         if (!settings) {
@@ -370,7 +399,7 @@ async function save(asNewFile = false): Promise<boolean> {
             setState('Not saved');
             return false;
         }
-        state = result === 'downloaded' ? 'Downloaded' : 'Saved';
+        state = result === 'downloaded' ? 'Saved to Downloads' : 'Saved';
     }
     const textFileName = note.textFileName;
     note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, textFileName: null };
@@ -379,7 +408,10 @@ async function save(asNewFile = false): Promise<boolean> {
         update(); // the mark of the changes must not stay while the reminder is shown
         await ask(`The note is saved, but "${textFileName}" is still not encrypted. Delete it when you don't need it.`, 'OK');
     }
-    if (state === 'Downloaded') {
+    if (newKey && !handle) {
+        update();
+        await ask('The new password works only in the file you have just saved. The old file still has the old password.', 'OK');
+    } else if (state === 'Saved to Downloads') {
         update();
         await explainDownload();
     }
@@ -424,10 +456,24 @@ async function changePassword(): Promise<void> {
         }
         return { password, keyFile: form.keyFile };
     });
-    if (result) {
-        note = { ...note, ...result, savedText: null };
-        setState('Password changed, save the note');
+    if (!result) {
+        return;
     }
+    if (await save(false, result)) {
+        setState('Password changed');
+    } else {
+        await ask('The note is not saved, so it still has the old password.', 'OK');
+    }
+}
+
+function getPosition(): Position {
+    return { start: editor.selectionStart, end: editor.selectionEnd, top: editor.scrollTop };
+}
+
+function setPosition({ start, end, top }: Position): void {
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(start, end);
+    editor.scrollTop = top;
 }
 
 async function lock(): Promise<void> {
@@ -440,14 +486,15 @@ async function lock(): Promise<void> {
     const newLocked: LockedNote = {
         encrypted: await run('encrypt', editor.value, note.password, note.keyFile?.hash ?? null),
         isChanged: isChanged(),
-        selection: [editor.selectionStart, editor.selectionEnd],
-        scrollTop: editor.scrollTop
+        position: getPosition(),
+        restored: null
     };
     locked = newLocked;
     note = { ...note, password: null, savedText: null };
     closeFind();
     editor = createEditor('');
     lockPanel.clear();
+    get('.key-file', lockPanel.form).hidden = true; // it is still in the memory
     setState('Locked');
     update();
     lockPanel.input('password').focus();
@@ -469,7 +516,11 @@ async function unlock(): Promise<void> {
     if (!locked || isBusy) {
         return;
     }
-    const { encrypted, isChanged, selection, scrollTop } = locked;
+    if (locked.restored) {
+        await unlockRestored(locked, locked.restored);
+        return;
+    }
+    const { encrypted, isChanged, position } = locked;
     const password = lockPanel.input('password').value;
     isBusy = true;
     update();
@@ -482,11 +533,147 @@ async function unlock(): Promise<void> {
         }
         setState('Ready');
         update();
-        editor.focus({ preventScroll: true });
-        editor.setSelectionRange(...selection);
-        editor.scrollTop = scrollTop;
+        setPosition(position);
     }
     update();
+}
+
+/** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept */
+async function showOpened(): Promise<void> {
+    const isUntouched = () => !isBusy && !locked && note.password === null && note.savedText === '' && editor.value === '';
+    const opened = await claimOpened();
+    if (!opened) {
+        return;
+    }
+    const restored: RestoredFile = { draft: null, releaseDraft: () => undefined, isAllowed: null };
+    let usesKeyFile: boolean;
+    try {
+        const draft = isKeeping() ? (await listDrafts()).find(({ id }) => id === opened.id) : undefined;
+        usesKeyFile = await run('usesKeyFile', (draft ?? { copy: opened.content }).copy);
+        const release = draft && await holdDraft(draft.id);
+        if (draft && release) {
+            restored.draft = draft;
+            restored.releaseDraft = release;
+        }
+    } catch {
+        usesKeyFile = false; // the error is shown after the password is entered
+    }
+    if (!isUntouched()) {
+        restored.releaseDraft();
+        releaseOpened(opened.id);
+        return;
+    }
+    showRestored(opened, restored, usesKeyFile);
+}
+
+function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile: boolean): void {
+    note = { ...createNote(), name: opened.name, handle: canSaveToSameFile ? opened.handle : null, fileContent: opened.content, savedText: null };
+    locked = { encrypted: opened.content, isChanged: restored.draft !== null, position: getKeptPosition() ?? { start: 0, end: 0, top: 0 }, restored };
+    lockPanel.clear();
+    get('.key-file', lockPanel.form).hidden = !usesKeyFile;
+    setState('Locked');
+    update();
+    if (!document.querySelector('dialog[open]')) {
+        lockPanel.input('password').focus();
+    }
+}
+
+type FileState = 'same' | 'changed' | 'not-allowed' | 'missing' | 'damaged';
+
+/** Reads the file again, because it could be changed while the app was closed */
+async function readAgain(handle: FileSystemFileHandle, restored: RestoredFile, kept: string): Promise<{ content: string; state: FileState }> {
+    restored.isAllowed ??= await isAccessAllowed(handle);
+    if (!restored.isAllowed) {
+        return { content: kept, state: 'not-allowed' };
+    }
+    let content: string;
+    try {
+        const file = await handle.getFile();
+        if (file.size > maxFileSize) {
+            return { content: kept, state: 'damaged' };
+        }
+        content = await file.text();
+    } catch {
+        return { content: kept, state: 'missing' };
+    }
+    if (content === kept) {
+        return { content, state: 'same' };
+    }
+    try {
+        await run('usesKeyFile', content);
+        return { content, state: 'changed' };
+    } catch {
+        return { content: kept, state: 'damaged' };
+    }
+}
+
+async function unlockRestored({ encrypted, position }: LockedNote, restored: RestoredFile): Promise<void> {
+    const { draft } = restored;
+    const password = lockPanel.input('password').value;
+    isBusy = true;
+    update();
+    const result = await lockPanel.submit(async () => {
+        // With unsaved changes the file is compared when they are saved, as always
+        const file = note.handle && !draft ? await readAgain(note.handle, restored, encrypted) : { content: encrypted, state: 'same' as FileState };
+        const usesKeyFile = await run('usesKeyFile', draft?.copy ?? file.content);
+        get('.key-file', lockPanel.form).hidden = !usesKeyFile;
+        const keyFile = usesKeyFile ? lockPanel.keyFile : null;
+        if (usesKeyFile && !keyFile) {
+            throw new Error('Select the key file of this note.');
+        }
+        const opened = draft ? await decryptDraft(draft, password, keyFile) : { text: await decryptNote(file.content, password, keyFile), session: null };
+        return { ...file, ...opened, keyFile };
+    });
+    if (result) {
+        const { content, state, text, session, keyFile } = result;
+        const isLost = state === 'missing' || state === 'damaged';
+        setNote({ ...note, handle: isLost ? null : note.handle, fileContent: content, password, keyFile, savedText: null }, text, true);
+        if (draft || isLost) {
+            note.savedText = null;
+        }
+        if (draft && session) {
+            await adoptDraft(draft, session, password, keyFile, note.name, restored.releaseDraft);
+        }
+        setState(draft ? 'Unsaved changes are restored' : state === 'not-allowed' ? 'Opened from the copy in the browser' : 'Ready');
+        isBusy = false;
+        update();
+        setPosition(position);
+        if (isLost) {
+            await ask(`"${note.name}" ${state === 'missing' ? 'was moved or deleted' : 'is not a note any more'}. This is its last text from the browser. Save the note to keep it.`, 'OK');
+        }
+    }
+    isBusy = false;
+    update();
+}
+
+/** Asks about the changes before the update. The page is reloaded after it, and the note is shown locked */
+async function prepareUpdate(): Promise<boolean> {
+    if (!isChanged()) {
+        return true;
+    }
+    const isKept = locked?.restored ? true : await areChangesKept();
+    if (locked) {
+        return isKept || await ask(`"${note.name}" is locked and has changes that are not saved. They will be lost.`, 'Cancel', 'Continue') === 1;
+    }
+    const answer = await ask('Save the note before the update?', 'Cancel', 'Update without saving', 'Save and update');
+    if (answer === 1) {
+        return isKept || await ask('The changes that are not saved will be lost.', 'Cancel', 'Update') === 1;
+    }
+    if (answer !== 2) {
+        return false;
+    }
+    isBusy = true;
+    update();
+    try {
+        return await save();
+    } catch (error) {
+        setState('Not saved');
+        await showError('Unable to save the file:', error);
+        return false;
+    } finally {
+        isBusy = false;
+        update();
+    }
 }
 
 function addEventListeners(): void {
@@ -533,7 +720,7 @@ function addEventListeners(): void {
     });
 
     addEventListener('beforeunload', (event) => {
-        if (isChanged()) {
+        if (isChanged() && !isReloading && !locked?.restored) {
             event.preventDefault();
         }
     });
@@ -581,21 +768,33 @@ function start(): void {
         showError: (error) => showError('Unable to lock the note:', error)
     });
     update();
+    const isShortcut = getAction(location.href) !== null; // the user wants another note
+    const opened = startOpened({
+        getFile: () => note.fileContent === null ? null : { name: note.name, content: note.fileContent, handle: note.handle },
+        getPosition: () => locked ? locked.position : getPosition()
+    });
     void startDrafts({
         isChanged,
         getText: () => locked ? null : editor.value,
         getName: () => note.name,
         getPassword: () => locked ? null : note.password,
         getKeyFile: () => note.keyFile,
+        getId: getOpenedId,
         report: setState,
         saveNote: () => void runCommand('Unable to save the file:', () => save(false))
-    }).then(() => offerRestore(restoreNote));
+    }).then(() => opened).then(() => isShortcut ? undefined : showOpened()).then(() => offerRestore(restoreNote));
     startInstall();
     startShortcuts({
         new: () => runCommand('Unable to create a note:', newNote),
         open: () => runCommand('Unable to open the file:', openAfterTap)
     });
-    void startUpdates(isChanged);
+    void startUpdates({
+        prepare: prepareUpdate,
+        reload: () => {
+            isReloading = true;
+            location.reload();
+        }
+    });
 }
 
 start();

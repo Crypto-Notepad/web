@@ -61,6 +61,7 @@
                     <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
                     {{EyeButton}}
                 </div>
+                <div class="field key-file" hidden data-placeholder="Key file">{{KeyFileField}}</div>
                 <p class="error" role="alert"></p>
                 <div class="buttons">
                     <button class="primary">Unlock</button>
@@ -175,11 +176,11 @@
                     <input type="password" name="confirmation" placeholder="Confirm password" aria-label="Confirm password" {{private}}>
                 </div>
                 <div class="field key-file" data-placeholder="Key file (optional)">{{KeyFileField}}</div>
-                <p class="hint">Leave the new password empty to change only the key file. Save the note after that.</p>
+                <p class="hint">Leave the new password empty to change only the key file. The note is saved at once.</p>
                 <p class="error" role="alert"></p>
                 <div class="buttons">
                     <button type="button" class="cancel">Cancel</button>
-                    <button class="primary">Accept</button>
+                    <button class="primary">Save</button>
                 </div>
             </fieldset>
         </form>
@@ -238,7 +239,7 @@
             </div>
             <div class="panels">
                 <div role="tabpanel" id="general-settings" aria-labelledby="general-tab">
-                    <label class="field">
+                    <label class="option">
                         <span>Theme</span>
                         <select id="theme-select">
                             <option value="system">Same as the device</option>
@@ -246,33 +247,56 @@
                             <option value="dark">Dark</option>
                         </select>
                     </label>
-                    <label class="field">
+                    <label class="option">
                         <span>Font</span>
                         <select id="editor-font"></select>
                     </label>
-                    <label class="field">
+                    <label class="option">
                         <span>Font size</span>
                         <select id="editor-size"></select>
                     </label>
-                    <label class="check"><input type="checkbox" id="editor-wrap"><span>Word Wrap</span></label>
-                    <label class="check"><input type="checkbox" id="editor-rtl"><span>Right-to-Left Reading</span></label>
+                    <label class="option">
+                        <span id="editor-wrap-name">Word wrap</span>
+                        <input type="checkbox" id="editor-wrap" aria-labelledby="editor-wrap-name" aria-describedby="editor-wrap-info">
+                        <small id="editor-wrap-info">Long lines continue on the next line.</small>
+                    </label>
+                    <label class="option">
+                        <span id="editor-rtl-name">Right-to-left reading</span>
+                        <input type="checkbox" id="editor-rtl" aria-labelledby="editor-rtl-name" aria-describedby="editor-rtl-info">
+                        <small id="editor-rtl-info">For Arabic, Hebrew and other such languages.</small>
+                    </label>
                 </div>
                 <div role="tabpanel" id="security-settings" aria-labelledby="security-tab">
-                    <label class="field">
-                        <span>Auto lock</span>
-                        <select id="lock-idle"></select>
+                    <label class="option">
+                        <span id="lock-idle-name">Auto lock</span>
+                        <select id="lock-idle" aria-labelledby="lock-idle-name" aria-describedby="lock-idle-info"></select>
+                        <small id="lock-idle-info">Locks the note if you don't type or click.</small>
                     </label>
-                    <label class="field">
-                        <span>Lock in the background</span>
-                        <select id="lock-hidden"></select>
+                    <label class="option">
+                        <span id="lock-hidden-name">Lock when you leave</span>
+                        <select id="lock-hidden" aria-labelledby="lock-hidden-name" aria-describedby="lock-hidden-info"></select>
+                        <small id="lock-hidden-info">When the app is minimized, or another tab is open.</small>
                     </label>
-                    <label class="check"><input type="checkbox" id="hide-text"><span>Hide text in the background</span></label>
-                    <label class="field">
-                        <span>Clear the clipboard</span>
-                        <select id="clipboard-clear"></select>
+                    <label class="option">
+                        <span id="hide-text-name">Hide the text when you leave</span>
+                        <input type="checkbox" id="hide-text" aria-labelledby="hide-text-name" aria-describedby="hide-text-info">
+                        <small id="hide-text-info">The list of open apps shows an empty page.</small>
                     </label>
-                    <p class="hint">The clipboard is cleared only while the page is open.</p>
-                    <label class="check"><input type="checkbox" id="keep-changes"><span>Keep unsaved changes</span></label>
+                    <label class="option">
+                        <span id="clipboard-clear-name">Clear copied text</span>
+                        <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
+                        <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
+                    </label>
+                    <label class="option">
+                        <span id="keep-changes-name">Restore unsaved changes</span>
+                        <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
+                        <small id="keep-changes-info">Keeps an encrypted copy until you save.</small>
+                    </label>
+                    <label class="option">
+                        <span id="keep-opened-name">Remember the opened note</span>
+                        <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
+                        <small id="keep-opened-info">Shown locked. Its name is readable.</small>
+                    </label>
                     <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
                 </div>
                 <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
@@ -285,8 +309,11 @@
                     </p>
                     <section class="group" id="updates">
                         <h3>Updates</h3>
-                        <label class="check"><input type="checkbox" id="check-updates"><span>Check for new versions once a day</span></label>
-                        <p class="hint">Only the version number is requested. Nothing about you is sent.</p>
+                    <label class="option">
+                        <span id="check-updates-name">Check for new versions once a day</span>
+                        <input type="checkbox" id="check-updates" aria-labelledby="check-updates-name" aria-describedby="check-updates-info">
+                        <small id="check-updates-info">Only the version number is requested. Nothing about you is sent.</small>
+                    </label>
                         <p id="update-state" role="status"></p>
                         <div class="buttons">
                             <button type="button" id="check-button">Check now</button>

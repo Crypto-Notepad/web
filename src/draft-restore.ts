@@ -6,10 +6,21 @@ import { adoptDraft, deleteOrphan, findOrphans, isKeeping } from './drafts.ts';
 import type { KeyFile } from './key-file.ts';
 
 export interface RestoredNote {
+    id: string;
     name: string;
     text: string;
     password: string;
     keyFile: KeyFile | null;
+}
+
+/** The text of a copy, its name and the keys for the next copies */
+export async function decryptDraft(record: DraftRecord, password: string, keyFile: KeyFile | null): Promise<{ name: string; text: string; session: Session }> {
+    try {
+        const { texts: [meta, text], session } = await run('decryptSession', [record.meta, record.copy], password, keyFile?.hash ?? null) as { texts: [string, string]; session: Session };
+        return { name: String(JSON.parse(meta).name), text, session };
+    } catch (error) {
+        throw keyFile && error instanceof Error && 'code' in error && error.code === 'wrong-password' ? new Error('Invalid password or key file!') : error;
+    }
 }
 
 const sleep = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
@@ -60,12 +71,7 @@ async function offer(record: DraftRecord, number: number, count: number, apply: 
             throw new Error('Select the key file of this note.');
         }
         const keyFile = usesKeyFile ? form.keyFile : null;
-        try {
-            const opened = await run('decryptSession', [record.meta, record.copy], password, keyFile?.hash ?? null);
-            return { opened, password, keyFile };
-        } catch (error) {
-            throw keyFile && error instanceof Error && 'code' in error && error.code === 'wrong-password' ? new Error('Invalid password or key file!') : error;
-        }
+        return { ...await decryptDraft(record, password, keyFile), password, keyFile };
     });
     deleteButton.removeEventListener('click', onDelete);
     if (wantsDelete) {
@@ -83,11 +89,10 @@ async function offer(record: DraftRecord, number: number, count: number, apply: 
         return false;
     }
     try {
-        const { texts: [metaText, text], session } = result.opened as { texts: [string, string]; session: Session };
-        const name = String(JSON.parse(metaText!).name);
+        const { name, text, session } = result;
         // The page works with the copy from now on, so the next copies replace it
         const adopt = () => adoptDraft(record, session, result.password, result.keyFile, name);
-        await apply({ name, text: text!, password: result.password, keyFile: result.keyFile }, adopt);
+        await apply({ id: record.id, name, text, password: result.password, keyFile: result.keyFile }, adopt);
     } catch (error) {
         await showError('Unable to restore the note:', getErrorText(error));
     }

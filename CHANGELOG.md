@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2-beta (2026-12-28)
+
+* The opened note stays after a reload, a restart or an update: it is shown locked
+* The note can be saved and the app updated in one step
+* A new password is saved to the file at once
+* New icon of the app
+* Clearer names and explanations in the settings
+* The app explains why some browsers save every note as a new file
+
 ## 0.9.1-beta (2026-12-28)
 
 * The **More** menu fits in a low window and on a phone in landscape orientation

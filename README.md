@@ -20,6 +20,7 @@
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
 * Unsaved changes of a note with a password are kept encrypted if the page is closed, and can be restored
+* The opened note stays after a reload or a restart: it is shown locked
 * Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
 * Search and replace
 * Password generator: random passwords and passphrases, the same as in the Windows app
@@ -48,7 +49,7 @@ At the first start the app asks whether to check for new versions once a day. If
 
 ## Limits
 
-* Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file.
+* Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file. Brave can do it too, if `brave://flags/#file-system-access-api` is turned on.
 * Files saved by versions older than 2.0.0 are not supported yet. Open and save them in the latest Windows app first.
 * It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password. More about it in [SECURITY.md](SECURITY.md).
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, test as addTest } from 'node:test';
 import type { Browser, BrowserContextOptions, BrowserType, Page } from 'playwright';
 import { hashKeyFile, readSample, referenceDecrypt, referenceEncrypt, samplePassword, sampleText } from '../reference.ts';
 import { dist, startServer } from './server.ts';
@@ -20,9 +20,11 @@ const expectedWarnings = [
     'Viewport argument key "interactive-widget" not recognized' // it is for Chrome on Android
 ];
 
-/** Every browser has its own file, so they are tested at the same time */
-export function testApp(engine: BrowserType): void {
-    describe(engine.name(), { concurrency: false }, () => {
+/** The tests are divided into parts, every part has its own browser and server, so they run at the same time */
+export function testApp(engine: BrowserType, part: number, parts: number): void {
+    describe(`${engine.name()} app, part ${part + 1} of ${parts}`, { concurrency: false }, () => {
+        let count = 0;
+        const test = ((...parameters: Parameters<typeof addTest>) => { if (count++ % parts === part) addTest(...parameters); }) as typeof addTest;
         let browser: Browser;
         let server: Awaited<ReturnType<typeof startServer>>;
         const problems: string[] = [];
@@ -80,7 +82,7 @@ export function testApp(engine: BrowserType): void {
             const event = page.waitForEvent('download');
             await action();
             const result = await event;
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             return { name: result.suggestedFilename(), content: readFileSync(await result.path(), 'utf8') };
         }
 
@@ -195,6 +197,7 @@ export function testApp(engine: BrowserType): void {
             const page = await openApp();
             await open(page, referenceEncrypt(text, password, null), password);
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.fill('#editor', 'changed text');
             await page.click('#password-button');
             await page.fill('#change-password-dialog [name=old]', 'wrong');
             await page.fill('#change-password-dialog [name=password]', 'new');
@@ -204,10 +207,15 @@ export function testApp(engine: BrowserType): void {
             await page.fill('#change-password-dialog [name=old]', password);
             await select(page, '#change-password-dialog .select-key-file', toFile('key.bin', 'key'));
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#change-password-dialog .key-file input')!.value === 'key.bin');
+            // The note is saved at once, together with the changes of the text
+            const event = page.waitForEvent('download');
             await page.click('#change-password-dialog .primary');
-            await page.waitForSelector('#changed-mark');
-            const saved = await download(page, () => page.click('#save-button'));
-            assert.equal(referenceDecrypt(saved.content, 'new', hashKeyFile(Buffer.from('key'))), text);
+            const saved = readFileSync(await (await event).path(), 'utf8');
+            assert.equal(referenceDecrypt(saved, 'new', hashKeyFile(Buffer.from('key'))), 'changed text');
+            await page.waitForSelector('#message-dialog');
+            assert.match((await page.textContent('#message-text'))!, /The old file still has the old password/);
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Password changed');
             assert.equal(await isChanged(page), false);
             await close(page);
         });
@@ -1327,8 +1335,12 @@ export function testApp(engine: BrowserType): void {
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading'],
-                security: ['Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.', 'Keep unsaved changes'],
+                general: ['Theme', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                security: [
+                    'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
+                    'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
+                    'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked. Its name is readable.'
+                ],
                 about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
@@ -1342,7 +1354,7 @@ export function testApp(engine: BrowserType): void {
                         const isShown = (element: Element) => (element as HTMLElement).offsetParent !== null && getComputedStyle(element).visibility === 'visible';
                         const close = dialog.querySelector('.cancel')!.getBoundingClientRect();
                         return {
-                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
+                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, label > small, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
                             selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.textContent),
                             width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, scrolled: dialog.scrollHeight - dialog.clientHeight,
                             closeShown: close.top >= 0 && close.bottom <= innerHeight,
@@ -1405,15 +1417,17 @@ export function testApp(engine: BrowserType): void {
             await page.waitForSelector('#message-dialog', { state: 'hidden' });
             await page.fill('#editor', 'more text');
             await page.click('#save-button');
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded' && !document.querySelector('#changed-mark:not([hidden])'));
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads' && !document.querySelector('#changed-mark:not([hidden])'));
             assert.equal(await page.isVisible('#message-dialog'), false, 'only once');
             await page.reload();
+            await page.waitForSelector('#lock-panel');
+            await page.click('#new-button');
             await page.fill('#editor', 'again');
             await page.click('#save-button');
             await page.fill('#new-password-dialog [name=password]', password);
             await page.fill('#new-password-dialog [name=confirmation]', password);
             await page.click('#new-password-dialog .primary');
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             assert.equal(await page.isVisible('#message-dialog'), false, 'it is remembered');
             await page.evaluate(() => { onbeforeunload = null; });
             await close(page);
@@ -1791,16 +1805,31 @@ export function testApp(engine: BrowserType): void {
             await page.fill('#editor', text);
             await page.click('#details-button');
             await page.click('#install-button');
-            assert.match((await page.textContent('#message-text'))!, /Save the note/);
-            await page.click('#message-dialog .primary');
-            await page.click('#update-dialog .cancel');
-            assert.equal(await getText(page), text);
-            await page.fill('#editor', '');
-            await page.click('#settings-button');
-            await page.click('#about-tab');
-            await page.click('#check-button');
+            assert.equal(await page.textContent('#message-text'), 'Save the note before the update?');
+            await page.click('#message-dialog button:nth-child(1)');
+            // Without a password the text can't be kept, so it is asked once more
             await page.click('#install-button');
+            await page.click('#message-dialog button:nth-child(2)');
+            await page.waitForFunction(() => document.querySelector('#message-text')!.textContent === 'The changes that are not saved will be lost.');
+            await page.click('#message-dialog button:nth-child(1)');
+            assert.equal(await getText(page), text);
+            // The saving is canceled, so nothing is updated
+            await page.click('#install-button');
+            await page.click('#message-dialog .primary');
+            await page.click('#new-password-dialog .cancel');
+            assert.equal(await page.textContent('#install-button'), 'Update');
+            assert.equal(await getText(page), text);
+            await page.click('#install-button');
+            await page.click('#message-dialog .primary');
+            await page.fill('#new-password-dialog [name=name]', 'before the update');
+            await page.fill('#new-password-dialog [name=password]', password);
+            await page.fill('#new-password-dialog [name=confirmation]', password);
+            const saved = page.waitForEvent('download');
+            await page.click('#new-password-dialog .primary');
+            await saved;
             await page.waitForFunction(() => document.querySelector('.tag')?.textContent === 'new version');
+            await page.waitForSelector('#lock-panel'); // the same note after the update
+            assert.equal(await page.textContent('#file-name'), 'before the update.cnp');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
             await page.reload();
             await page.waitForTimeout(300);
@@ -1942,6 +1971,29 @@ export function testApp(engine: BrowserType): void {
             await page.click('#message-dialog button:nth-child(2)');
             await waitForState('Saved');
             assert.equal(referenceDecrypt(await read('opened.cnp'), password, null), 'changed again');
+
+            // A new password is in the file at once, and if the file can't be replaced, the old one stays everywhere
+            const changePassword = async (old: string, next: string) => {
+                await page.click('#password-button');
+                await page.fill('#change-password-dialog [name=old]', old);
+                await page.fill('#change-password-dialog [name=password]', next);
+                await page.fill('#change-password-dialog [name=confirmation]', next);
+                await page.click('#change-password-dialog .primary');
+            };
+            await changePassword(password, 'second password');
+            await waitForState('Password changed');
+            assert.equal(referenceDecrypt(await read('opened.cnp'), 'second password', null), 'changed again');
+            await page.evaluate(() => (window as any).test.write('opened.cnp', 'other'));
+            await changePassword('second password', 'third password');
+            await page.click('#message-dialog button:nth-child(1)');
+            await page.waitForFunction(() => document.querySelector('#message-text')!.textContent!.includes('still has the old password'));
+            await page.click('#message-dialog .primary');
+            await page.click('#save-button');
+            await page.click('#message-dialog button:nth-child(2)');
+            await waitForState('Saved');
+            assert.equal(referenceDecrypt(await read('opened.cnp'), 'second password', null), 'changed again');
+            await changePassword('second password', password);
+            await waitForState('Password changed');
 
             // Canceled, then too much time has passed since the click
             await page.evaluate(() => { (window as any).test.error = 'AbortError'; });
