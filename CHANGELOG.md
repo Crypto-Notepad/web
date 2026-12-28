@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Commands that are turned off are hidden everywhere, also in the More menu
+
 ## 0.9.3-beta (2026-12-28)
 
 * Files saved by versions older than 2.0.0 can be opened

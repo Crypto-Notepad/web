@@ -4,7 +4,20 @@ import { formatItems, type PanelItem, parseItems } from './panel-items.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
-/** The list of the commands: which ones are on the toolbar, and in what order */
+/** In 0.9.3-beta the commands that were off stayed in the More menu, so they are not hidden now, but are the last ones */
+function convertOldItems(): string | null {
+    const text = load('toolbar');
+    if (text === null) {
+        return null;
+    }
+    remove('toolbar');
+    const items = parseItems(text, commandNames);
+    const result = formatItems([...items.filter(({ isShown }) => isShown), ...items.filter(({ isShown }) => !isShown)].map(({ name }) => ({ name, isShown: true })));
+    save('commands', result);
+    return result;
+}
+
+/** The list of the commands: which ones are shown, and in what order */
 export function startToolbarItems(): void {
     const settings = get<HTMLDialogElement>('#settings-dialog');
     const dialog = get<HTMLDialogElement>('#toolbar-dialog');
@@ -115,7 +128,7 @@ export function startToolbarItems(): void {
 
     function apply(): void {
         const items = [...list.children].map((row): PanelItem => ({ name: (row as HTMLElement).dataset.name!, isShown: getCheckbox(row).checked }));
-        save('toolbar', formatItems(items));
+        save('commands', formatItems(items));
         arrangeToolbar(items);
         setLabels();
     }
@@ -130,8 +143,8 @@ export function startToolbarItems(): void {
         setLabels();
     };
     const read = () => {
-        const text = load('toolbar');
-        const items = text === null ? null : parseItems(text, commandNames);
+        const text = load('commands') ?? convertOldItems();
+        const items = text === null ? null : parseItems(text, commandNames, true);
         arrangeToolbar(items);
         showItems(items ?? getStandardItems());
     };
@@ -143,15 +156,15 @@ export function startToolbarItems(): void {
         dialog.scrollTop = 0;
     });
     get('#toolbar-reset').addEventListener('click', () => {
-        remove('toolbar');
+        remove('commands');
         read();
     });
     get('.cancel', dialog).addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => get('#settings-button').click());
     get('form', dialog).addEventListener('submit', (event) => event.preventDefault());
-    registerSettings({ names: ['toolbar'], show: read });
+    registerSettings({ names: ['commands'], show: read });
     addEventListener('storage', (event) => {
-        if (event.key === 'crypto-notepad-toolbar') {
+        if (event.key === 'crypto-notepad-commands') {
             read();
         }
     });

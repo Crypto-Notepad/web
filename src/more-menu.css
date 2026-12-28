@@ -58,6 +58,11 @@
     clip-path: none;
 }
 
+/* The user has turned them off, see toolbar-items.ts */
+#more-menu [data-off] {
+    display: none;
+}
+
 /* The commands of the text are separated from the commands of the file */
 #more-menu.standard:not(.wide) #undo-button:not(:first-child) {
     margin-top: 9px;
