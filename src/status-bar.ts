@@ -52,10 +52,12 @@ export function showStatus(newInfo: StatusInfo | null): void {
 
 export function startStatusBar(): void {
     const checkboxes = names.map((name) => get<HTMLInputElement>(`#show-${name}`));
+    const footer = document.querySelector('footer')!;
+    new ResizeObserver(() => document.documentElement.style.setProperty('--footer', `${footer.offsetHeight}px`)).observe(footer);
     const read = () => {
         shown = new Set(parseItems(load('status-bar') ?? standard, names).filter(({ isShown }) => isShown).map(({ name }) => name));
         // Two more items don't fit in one line of a phone
-        document.querySelector('footer')!.classList.toggle('long', shown.has('size') || shown.has('modified'));
+        footer.classList.toggle('long', shown.has('size') || shown.has('modified'));
         checkboxes.forEach((checkbox, i) => { checkbox.checked = shown.has(names[i]!); });
         show();
     };
