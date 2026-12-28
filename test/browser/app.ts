@@ -1820,6 +1820,70 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        // Only browsers based on Chromium open files from the system
+        test('files from the system are opened here or in a new window, and the same file is not opened twice unnoticed', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp();
+            await page.context().addInitScript(() => {
+                let consumer: (params: { files: FileSystemFileHandle[] }) => void = () => undefined;
+                Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (callback: typeof consumer) => { consumer = callback; } } });
+                (window as any).launchFiles = async (...names: string[]) => {
+                    const folder = await navigator.storage.getDirectory();
+                    consumer({ files: await Promise.all(names.map((name) => folder.getFileHandle(name))) });
+                };
+            });
+            await page.evaluate(async (files) => {
+                const folder = await navigator.storage.getDirectory();
+                for (const [name, content] of files) {
+                    const stream = await (await folder.getFileHandle(name!, { create: true })).createWritable();
+                    await stream.write(content!);
+                    await stream.close();
+                }
+            }, ['one', 'two', 'three'].map((name) => [`${name}.cnp`, referenceEncrypt(name, password, null)]));
+            const launch = (target: Page, ...names: string[]) => target.evaluate((names) => (window as any).launchFiles(...names), names);
+            const enter = async (target: Page, name: string) => {
+                await target.waitForFunction((name) => document.querySelector('#open-dialog[open] #open-title')?.textContent === `${name}.cnp`, name);
+                await target.fill('#open-dialog [name=password]', password);
+                await target.click('#open-dialog .primary');
+                await target.waitForSelector('#open-dialog', { state: 'hidden' });
+                assert.equal(await getText(target), name);
+            };
+            // The app is started with a file, so the last note is not shown
+            await page.goto(`${server.url}?action=file`);
+            assert.equal(page.url(), server.url);
+            await launch(page, 'one.cnp');
+            await enter(page, 'one');
+            await launch(page, 'one.cnp'); // it is already here
+            await page.waitForTimeout(300);
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            // Another file in a new window
+            await launch(page, 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.equal(await page.textContent('#message-text'), 'Open "two.cnp" in a new window, or here instead of "one.cnp"?');
+            const [second] = await Promise.all([page.context().waitForEvent('page'), page.click('#message-dialog .primary')]);
+            second.on('pageerror', (error) => problems.push(error.message));
+            await enter(second, 'two');
+            assert.equal(await second.evaluate(() => window.opener), null);
+            assert.equal(await getText(page), 'one');
+            // The same file in both windows, only with a warning
+            await launch(page, 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /^"two\.cnp" is already open in another window/);
+            await page.click('#message-dialog button:first-child');
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            // Several files wait for each other, and changes are not lost
+            await page.fill('#editor', 'changed');
+            await launch(page, 'three.cnp', 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            await page.click('#message-dialog button:nth-child(2)'); // Here
+            await page.waitForFunction(() => /^Do you want to save/.test(document.querySelector('#message-dialog[open] #message-text')?.textContent ?? ''));
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await enter(page, 'three');
+            await page.waitForFunction(() => /two.cnp" is already open/.test(document.querySelector('#message-dialog[open] #message-text')?.textContent ?? ''));
+            await page.click('#message-dialog .primary');
+            await enter(page, 'two');
+            await close(page);
+        });
+
         // Only Chromium can tell if the manifest is right and the app can be installed
         test('the manifest has no errors and the app can be installed', { skip: engine.name() !== 'chromium' }, async () => {
             const page = await openApp();

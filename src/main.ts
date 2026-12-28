@@ -18,10 +18,11 @@ import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRec
 import { startSettings } from './settings.ts';
 import { startSettingsReset } from './settings-reset.ts';
 import { load, save as saveSetting } from './storage.ts';
+import { isOpenElsewhere, openInNewWindow, receiveFile, startOtherWindows } from './other-windows.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
-import { getAction, startShortcuts } from './shortcuts.ts';
+import { getAction, isFileLaunch, startShortcuts } from './shortcuts.ts';
 import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
 import { startTheme } from './theme.ts';
 import { getDevice } from './device.ts';
@@ -234,7 +235,10 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         return;
     }
     const content = new TextDecoder().decode(bytes);
-    const { usesKeyFile, needsSalt, isOld } = await run('getInfo', content);
+    const [{ usesKeyFile, needsSalt, isOld }, isElsewhere] = await Promise.all([run('getInfo', content), handle && isOpenElsewhere(handle)]);
+    if (isElsewhere && await ask(`"${file.name}" is already open in another window.\n\nOpen it here too?`, 'Cancel', 'Open') !== 1) {
+        return;
+    }
     if (!await confirmClosing()) {
         return;
     }
@@ -259,6 +263,36 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         }
         editor.focus({ preventScroll: true });
     }
+}
+
+const launchedFiles: FileSystemFileHandle[] = [];
+
+/** Files that are opened in the file manager of the system. They wait while the user is busy with something else in this window */
+async function openLaunched(handle: FileSystemFileHandle): Promise<void> {
+    launchedFiles.push(handle);
+    if (launchedFiles.length > 1) {
+        return;
+    }
+    while (launchedFiles.length > 0) {
+        while (isBusy || document.querySelector('dialog[open]')) {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        await runCommand('Unable to open the file:', () => openHereOrInNewWindow(launchedFiles[0]!));
+        launchedFiles.shift();
+    }
+}
+
+async function openHereOrInNewWindow(handle: FileSystemFileHandle): Promise<void> {
+    if (note.handle && await note.handle.isSameEntry(handle)) {
+        return; // it is already here
+    }
+    if (!isUntouched() && !await isOpenElsewhere(handle)) { // about another window openNote asks
+        const answer = await ask(`Open "${handle.name}" in a new window, or here instead of "${note.name}"?`, 'Cancel', 'Here', 'New window');
+        if (answer === 2 && openInNewWindow(handle) || answer !== 1 && answer !== 2) {
+            return;
+        }
+    }
+    await openNote(async () => ({ file: await handle.getFile(), handle }));
 }
 
 /** The text becomes a new note that is not saved, so it is never saved to the file that it was read from */
@@ -549,9 +583,13 @@ async function unlock(): Promise<void> {
     update();
 }
 
+/** A new empty note */
+function isUntouched(): boolean {
+    return !locked && note.password === null && note.savedText === '' && editor.value === '';
+}
+
 /** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept */
 async function showOpened(): Promise<void> {
-    const isUntouched = () => !isBusy && !locked && note.password === null && note.savedText === '' && editor.value === '';
     const opened = await claimOpened();
     if (!opened) {
         return;
@@ -569,7 +607,7 @@ async function showOpened(): Promise<void> {
     } catch {
         usesKeyFile = false; // the error is shown after the password is entered
     }
-    if (!isUntouched()) {
+    if (isBusy || !isUntouched()) {
         restored.releaseDraft();
         releaseOpened(opened.id);
         return;
@@ -779,7 +817,8 @@ function start(): void {
         showError: (error) => showError('Unable to lock the note:', error)
     });
     update();
-    const isShortcut = getAction(location.href) !== null; // the user wants another note
+    const isWithFile = isFileLaunch(location.href);
+    const isShortcut = isWithFile || getAction(location.href) !== null; // the user wants another note
     const opened = startOpened({
         getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle },
         getPosition: () => locked ? locked.position : getPosition()
@@ -798,7 +837,11 @@ function start(): void {
     startShortcuts({
         new: () => runCommand('Unable to create a note:', newNote),
         open: () => runCommand('Unable to open the file:', openAfterTap)
-    });
+    }, (handle) => void openLaunched(handle));
+    startOtherWindows(() => note.handle);
+    if (isWithFile) {
+        receiveFile((handle) => void openLaunched(handle));
+    }
     void startUpdates({
         prepare: prepareUpdate,
         reload: () => {
