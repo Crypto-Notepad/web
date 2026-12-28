@@ -14,6 +14,8 @@ export interface KeptFile {
     content: string;
     /** Null if the browser can't save to the same file */
     handle: FileSystemFileHandle | null;
+    /** When the file was changed last. Notes that were kept by older versions don't have it */
+    modified?: number | null;
 }
 
 export interface OpenedRecord extends KeptFile {

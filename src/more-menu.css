@@ -59,11 +59,11 @@
 }
 
 /* The commands of the text are separated from the commands of the file */
-#more-menu:not(.wide) #undo-button:not(:first-child) {
+#more-menu.standard:not(.wide) #undo-button:not(:first-child) {
     margin-top: 9px;
 }
 
-#more-menu:not(.wide) #undo-button:not(:first-child)::before {
+#more-menu.standard:not(.wide) #undo-button:not(:first-child)::before {
     position: absolute;
     top: -5px;
     right: 0;

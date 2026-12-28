@@ -50,12 +50,21 @@
     }
 }
 
-/* The window doesn't cover the page more than it is needed, because the page shows the new colors */
-#theme-dialog {
+/* The window doesn't cover the page more than it is needed, because the page shows the changes at once */
+.live {
     margin-right: 16px;
+    scroll-padding-bottom: 64px; /* the buttons are over the end of the window */
 }
 
-#theme-dialog::backdrop {
+/* It is under the toolbar */
+@media (min-width: 641px) and (min-height: 540px) {
+    #toolbar-dialog {
+        max-height: calc(100% - 128px);
+        margin-top: 96px;
+    }
+}
+
+.live::backdrop {
     background: none;
 }
 
@@ -105,7 +114,7 @@
     margin: 10px 0 0;
 }
 
-#theme-dialog .buttons {
+.live .buttons {
     position: sticky;
     bottom: -20px;
     margin: 10px -20px -20px;
@@ -114,7 +123,7 @@
 }
 
 @media (max-width: 640px) {
-    #theme-dialog {
+    .live {
         width: 100%;
         max-width: none;
         max-height: 62%;
@@ -132,4 +141,86 @@
         font-size: 16px; /* iPhone enlarges the page if it is smaller */
         padding: 0 3px;
     }
+}
+
+/* The commands of the toolbar and the items of the status bar */
+.checks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+    margin-bottom: 12px;
+}
+
+.checks label,
+#toolbar-items label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+}
+
+#toolbar-dialog input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+}
+
+#toolbar-items {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#toolbar-items li {
+    display: flex;
+    align-items: center;
+    border-radius: 6px;
+}
+
+#toolbar-items li[hidden] {
+    display: none;
+}
+
+#toolbar-items li.moving {
+    background: var(--button-hover);
+}
+
+#toolbar-items label {
+    flex: 1;
+}
+
+#toolbar-items label span {
+    flex: 1;
+}
+
+#toolbar-items svg {
+    width: 20px;
+    height: 20px;
+}
+
+.handle {
+    margin-left: -12px;
+    width: 40px;
+    height: 38px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    cursor: grab;
+    touch-action: none; /* a finger moves the row, not the page */
+}
+
+.handle::before {
+    display: block;
+    width: 14px;
+    height: 10px;
+    margin: auto;
+    border: solid var(--soft);
+    border-width: 2px 0;
+    background: linear-gradient(var(--soft), var(--soft)) center / 100% 2px no-repeat;
+    content: "";
+}
+
+.moving .handle {
+    cursor: grabbing;
 }
