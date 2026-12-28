@@ -869,6 +869,34 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('a text can not become a script or a part of the page', async () => {
+            const page = await openApp(server.url);
+            const results = await page.evaluate(() => {
+                if (!window.trustedTypes) {
+                    return null; // an old browser
+                }
+                const attempts = [
+                    () => { document.createElement('div').innerHTML = '<b>text</b>'; },
+                    () => { document.createElement('script').src = 'main.js'; },
+                    () => new Worker('main.js'),
+                    () => window.trustedTypes!.createPolicy('other', { createScriptURL: (url) => url }),
+                    () => window.trustedTypes!.createPolicy('crypto-notepad', { createScriptURL: (url) => url })
+                ];
+                return attempts.map((attempt) => {
+                    try {
+                        attempt();
+                        return 'allowed';
+                    } catch (error) {
+                        return (error as Error).name;
+                    }
+                });
+            });
+            assert.deepEqual(results, results && Array(5).fill('TypeError'));
+            assert.ok(results || engine.name() !== 'chromium');
+            await page.context().close();
+            problems.length = 0; // every attempt is reported to the console
+        });
+
         test('the strip of an iPhone gets the color of the theme', async () => {
             const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1';
             for (const isPhone of [true, false]) {

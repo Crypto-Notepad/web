@@ -6,6 +6,8 @@
 * On a phone the changes of the status bar are seen at once
 * The top strip of an iPhone has the color of the theme
 * Clearer icons of the generator, export and date in the Tabler set
+* Stronger protection of the page from scripts
+* The released HTML file is signed by GitHub, so it can be checked
 
 ## 0.9.3-beta (2026-12-28)
 

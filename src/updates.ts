@@ -1,6 +1,7 @@
 import { ask, get, getErrorText } from './dialogs.ts';
 import { onResetSettings } from './settings-store.ts';
 import { load, save } from './storage.ts';
+import { registerServiceWorker } from './trusted-types.ts';
 import { isNewer, parseVersionInfo, type VersionInfo } from './version.ts';
 
 const day = 24 * 60 * 60 * 1000;
@@ -67,9 +68,8 @@ export async function startUpdates(host: UpdatesHost): Promise<void> {
     const installError = get('.error', dialog);
 
     if (!IS_SINGLE_FILE && 'serviceWorker' in navigator) {
-        const { serviceWorker } = navigator;
-        worker = serviceWorker.register('service-worker.js', { updateViaCache: 'all' })
-            .then(() => serviceWorker.ready).then((registration) => registration.active)
+        worker = registerServiceWorker()
+            .then(() => navigator.serviceWorker.ready).then((registration) => registration.active)
             .catch(() => null); // the app works without it, but not offline
     }
 

@@ -80,7 +80,7 @@ const getHash = (text) => `'${getChecksum(text)}'`;
 // In the addresses, so after an update the browser doesn't mix new files with the old ones it remembers
 const getVersion = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
 // Nothing can be loaded from other websites. Only the file about the latest version can be requested. WebAssembly is needed for Argon2id
-const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
+const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", 'require-trusted-types-for': "'script'", 'trusted-types': 'crypto-notepad', ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
