@@ -15,6 +15,7 @@ import type { KeyFile } from './key-file.ts';
 import { insertText, startHistory } from './history.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
+import { startRecent, syncRecent } from './recent.ts';
 import { startSettings } from './settings.ts';
 import { startSettingsReset } from './settings-reset.ts';
 import { load, save as saveSetting } from './storage.ts';
@@ -80,6 +81,7 @@ const buttons = {
     saveAs: get<HTMLButtonElement>('#save-as-button'),
     password: get<HTMLButtonElement>('#password-button'),
     generator: get<HTMLButtonElement>('#generator-button'),
+    recent: get<HTMLButtonElement>('#recent-button'),
     lock: get<HTMLButtonElement>('#lock-button'),
     export: get<HTMLButtonElement>('#export-button')
 };
@@ -145,6 +147,7 @@ function update(): void {
     refreshEditorCommands(isBusy, locked !== null);
     refreshFind();
     syncOpened();
+    syncRecent();
     syncDrafts();
 }
 
@@ -807,6 +810,7 @@ function start(): void {
     startEditorOptions();
     startEditorCommands(() => editor, update);
     startLockSettings();
+    startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
     startSettingsReset();
     startClipboardClear(setState);
     startAutoLock({

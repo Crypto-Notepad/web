@@ -26,6 +26,7 @@
         <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
         <button type="button" id="save-button" title="Save (Ctrl+S)">{{Save}}<span>Save</span></button>
         <div id="more-menu">
+            <button type="button" id="recent-button" title="Recent files" hidden>{{Recent}}<span>Recent</span></button>
             <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
             <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
             <button type="button" id="generator-button" title="Password Generator (Ctrl+P)">{{PasswordGenerator}}<span>Generator</span></button>
@@ -209,6 +210,18 @@
 
     {{GeneratorDialog}}
 
+    <dialog id="recent-dialog" aria-labelledby="recent-title">
+        <form>
+            <h2 tabindex="-1" autofocus>{{Recent}}<span id="recent-title">Recent files</span></h2>
+            <ul id="recent-files"></ul>
+            <p id="recent-empty" class="hint" hidden>The notes that you open or save will be here.</p>
+            <div class="buttons">
+                <button type="button" id="recent-clear">Clear the list</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="message-dialog" role="alertdialog" aria-labelledby="message-text">
         <form>
             <p id="message-text"></p>
@@ -268,6 +281,11 @@
                         <span id="editor-rtl-name">Right-to-left reading</span>
                         <input type="checkbox" id="editor-rtl" aria-labelledby="editor-rtl-name" aria-describedby="editor-rtl-info">
                         <small id="editor-rtl-info">For Arabic, Hebrew and other such languages.</small>
+                    </label>
+                    <label class="option" id="recent-option" hidden>
+                        <span id="recent-on-name">Recent files</span>
+                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
                     </label>
                 </div>
                 <div role="tabpanel" id="security-settings" aria-labelledby="security-tab">
