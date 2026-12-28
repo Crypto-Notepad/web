@@ -1,11 +1,26 @@
 // Makes dist: the files for a website, and crypto-notepad.html, which has everything inside
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+// New versions of the app are looked for here, only if the user agrees. Own copies can have an empty string to remove it
+const originalAddress = 'https://crypto-notepad.github.io/web/';
+
+/** The last commit that changed the app, so a commit that changes only the documentation is not a new version. Empty without git, for example in a ZIP file */
+function getCommit() {
+    const git = (...args) => execFileSync('git', [...args, '--', 'src', 'static', 'build.mjs', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'LICENSE'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try {
+        const commit = git('log', '-1', '--format=%H');
+        return commit && `(<a href="https://github.com/Crypto-Notepad/web/commit/${commit}" target="_blank" rel="noopener noreferrer">${commit.slice(0, 7)}</a>${git('status', '--porcelain') && ', changed'})`;
+    } catch {
+        return '';
+    }
+}
+
 const read = (name) => readFileSync(`src/${name}`, 'utf8');
-const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning' };
+const options = { bundle: true, write: false, minify: true, format: 'esm', target: ['es2022', 'safari16'], legalComments: 'none', charset: 'utf8', logLevel: 'warning', loader: { '.txt': 'text' } };
 
 async function bundle(entry, extra = {}) {
     return (await build({ ...options, ...extra, entryPoints: [`src/${entry}`] })).outputFiles[0].text.trimEnd();
@@ -13,7 +28,7 @@ async function bundle(entry, extra = {}) {
 
 const workerSource = await bundle('crypto-worker.ts', { format: 'iife' });
 const bundleMain = (isSingleFile) => bundle('main.ts', {
-    define: { VERSION: JSON.stringify(version), IS_SINGLE_FILE: String(isSingleFile) },
+    define: { VERSION: JSON.stringify(version), IS_SINGLE_FILE: String(isSingleFile), ORIGINAL_ADDRESS: JSON.stringify(originalAddress) },
     plugins: [{
         name: 'worker',
         setup(api) {
@@ -25,7 +40,7 @@ const bundleMain = (isSingleFile) => bundle('main.ts', {
 const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
 
 // The colors are the same as in the Fluent Color set of the Windows app
-const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber' };
+const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
 const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [name, size, ...path] = line.split(' ');
     return [name, { size, path: path.join(' ') }];
@@ -40,9 +55,12 @@ const values = {
     KeyFileField: '<input type="text" name="keyFile" readonly {{private}}>\n' +
         '<button type="button" class="select-key-file" aria-label="Select a key file">…</button>\n' +
         '<button type="button" class="clear-key-file" aria-label="Remove the key file" hidden>✕</button>',
+    GeneratorButton: `<button type="button" class="generate-password" aria-label="Generate a password" title="Password Generator">${icon('PasswordGenerator')}</button>`,
+    GeneratorDialog: read('generator.html').trimEnd(),
     // Browsers and password managers must not remember what is typed
     private: 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore',
-    version
+    version,
+    commit: getCommit()
 };
 
 const insert = (html, values) => html.replace(/\{\{(\w+)\}\}/g, (_, name) => {
@@ -61,8 +79,8 @@ const getChecksum = (content) => `sha256-${createHash('sha256').update(content).
 const getHash = (text) => `'${getChecksum(text)}'`;
 // In the addresses, so after an update the browser doesn't mix new files with the old ones it remembers
 const getVersion = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
-// Nothing can be loaded from other websites or sent anywhere. WebAssembly is needed for Argon2id
-const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...parts }).map((part) => part.join(' ')).join('; ');
+// Nothing can be loaded from other websites. Only the file about the latest version can be requested. WebAssembly is needed for Argon2id
+const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
@@ -72,6 +90,9 @@ cpSync('static', 'dist', { recursive: true });
 const licenses = [
     ['Crypto Notepad', readFileSync('LICENSE', 'utf8')],
     ['hash-wasm, https://github.com/Daninet/hash-wasm', readFileSync('node_modules/hash-wasm/LICENSE', 'utf8')],
+    ['EFF Long Wordlist for Passphrases, https://www.eff.org/dice', 'Copyright Electronic Frontier Foundation (EFF), https://www.eff.org/copyright\n' +
+        'Licensed under the Creative Commons Attribution License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/\n' +
+        'The list is used without changes, as a file with one word in a line.'],
     ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')]
 ].map(([name, text]) => `${name}\n\n${text.trim()}`).join('\n\n\n').replaceAll('--', '- -');
 
@@ -97,5 +118,14 @@ writeFileSync('dist/crypto-notepad.html', insert(page, {
 }));
 
 const paths = ['./', 'main.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
-const files = JSON.stringify(paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]), null, 4);
-writeFileSync('dist/service-worker.js', read('service-worker.js').replace('{{hash}}', getVersion(files)).replace('{{files}}', files));
+const files = paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]);
+const changes = (readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).find((section) => section.split(/\s/)[0] === version) ?? '')
+    .split('\n').filter((line) => line.startsWith('* ')).map((line) => line.slice(2).replace(/\*\*|`/g, ''));
+writeFileSync('dist/version.json', JSON.stringify({
+    version,
+    changes,
+    sha256: createHash('sha256').update(readFileSync('dist/crypto-notepad.html')).digest('hex'),
+    hash: getVersion(JSON.stringify(files)),
+    files
+}, null, 4));
+writeFileSync('dist/service-worker.js', read('service-worker.js').replace('{{paths}}', JSON.stringify(paths)));

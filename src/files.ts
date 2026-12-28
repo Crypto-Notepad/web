@@ -1,4 +1,5 @@
 // Chrome and Edge can save changes to the same file. In other browsers a saved file is downloaded
+import { duringSystemDialog } from './system-dialog.ts';
 
 export interface OpenedFile {
     file: File;
@@ -29,8 +30,14 @@ declare global {
 export const canSaveToSameFile = window.showSaveFilePicker !== undefined && window.showOpenFilePicker !== undefined;
 
 // Phones don't know this type of files and could make all of them unavailable
-const pickerOptions: PickerOptions = matchMedia('(pointer: coarse)').matches ? {} :
+const isPhone = matchMedia('(pointer: coarse)').matches;
+const pickerOptions: PickerOptions = isPhone ? {} :
     { types: [{ description: 'Crypto Notepad files', accept: { 'application/octet-stream': ['.cnp'] } }] };
+// Text files can be opened too. Other files are in the "All files" of the window
+const openOptions: PickerOptions = isPhone ? {} : { types: [{
+    description: 'Crypto Notepad and text files',
+    accept: { 'application/octet-stream': ['.cnp'], 'text/plain': ['.txt', '.text', '.md', '.markdown', '.log', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml', '.ini', '.cfg', '.conf'] }
+}] };
 
 function isCanceled(error: unknown): boolean {
     return error instanceof DOMException && error.name === 'AbortError';
@@ -40,7 +47,7 @@ function isCanceled(error: unknown): boolean {
 export async function pickFile(): Promise<OpenedFile | null> {
     if (canSaveToSameFile) {
         try {
-            const handle = (await window.showOpenFilePicker!(pickerOptions))[0]!;
+            const handle = (await duringSystemDialog(() => window.showOpenFilePicker!(openOptions)))[0]!;
             return { file: await handle.getFile(), handle };
         } catch (error) {
             if (isCanceled(error)) {
@@ -55,7 +62,7 @@ export async function pickFile(): Promise<OpenedFile | null> {
 
 /** For a key file too, so any file can be selected */
 export function pickAnyFile(): Promise<File | null> {
-    return new Promise((resolve) => {
+    return duringSystemDialog(() => new Promise((resolve) => {
         const input = document.createElement('input');
         input.type = 'file';
         input.hidden = true;
@@ -67,7 +74,7 @@ export function pickAnyFile(): Promise<File | null> {
         };
         document.body.append(input); // Safari ignores an input that is not on the page
         input.click();
-    });
+    }));
 }
 
 export async function getDroppedFile(data: DataTransfer): Promise<OpenedFile | null> {
@@ -82,7 +89,7 @@ export async function getDroppedFile(data: DataTransfer): Promise<OpenedFile | n
 
 /** Must be called before anything slow, because browsers ask for the permission only right after a click */
 export async function requestWriting(handle: FileSystemFileHandle): Promise<void> {
-    const permission = await handle.requestPermission?.({ mode: 'readwrite' });
+    const permission = await duringSystemDialog(async () => handle.requestPermission?.({ mode: 'readwrite' }));
     if (permission !== undefined && permission !== 'granted') {
         throw new Error('The browser is not allowed to change this file.');
     }
@@ -92,7 +99,7 @@ export type SaveTarget = FileSystemFileHandle | 'canceled' | 'click-needed';
 
 export async function pickSaveTarget(name: string): Promise<SaveTarget> {
     try {
-        return await window.showSaveFilePicker!({ ...pickerOptions, suggestedName: name });
+        return await duringSystemDialog(() => window.showSaveFilePicker!({ ...pickerOptions, suggestedName: name }));
     } catch (error) {
         if (isCanceled(error)) {
             return 'canceled';
@@ -121,12 +128,13 @@ export async function writeFile(handle: FileSystemFileHandle, content: string): 
 
 export type DownloadResult = 'downloaded' | 'shared' | 'canceled' | 'click-needed';
 
-export async function download(name: string, content: string): Promise<DownloadResult> {
-    const file = new File([content], name, { type: 'application/octet-stream' });
+/** The type of a note is not a text, so that a phone doesn't add .txt to its name */
+export async function download(name: string, content: string, type = 'application/octet-stream'): Promise<DownloadResult> {
+    const file = new File([content], name, { type });
     // An installed app on iPhone can't download files, but it can pass them to "Save to Files"
     if (navigator.standalone === true && navigator.canShare?.({ files: [file] })) {
         try {
-            await navigator.share({ files: [file] });
+            await duringSystemDialog(() => navigator.share({ files: [file] }));
             return 'shared';
         } catch (error) {
             if (isCanceled(error)) {

@@ -1,9 +1,11 @@
 // Calculating a key takes a second and 64 MB, so it is done outside of the page. The worker is used once, then its memory is freed
-import { CnpError, decrypt, encrypt, readHeader } from './cnp.ts';
+import { CnpError, decrypt, decryptSession, encrypt, readHeader, startSession } from './cnp.ts';
 
 export const actions = {
     encrypt,
     decrypt,
+    startSession,
+    decryptSession,
     usesKeyFile: async (file: string) => (await readHeader(file)).usesKeyFile
 };
 

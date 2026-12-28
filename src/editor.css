@@ -1,0 +1,28 @@
+/*
+ * The look of the text of the notes, set in the settings. The same rules are for the editor and for the hidden copy of the text that is
+ * used to find where the found text is, so the lines of the copy are always the same as in the editor. The values are set on the page
+ */
+:root {
+    --editor-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --editor-size: 16px;
+}
+
+#editor,
+#find-mirror {
+    font-family: var(--editor-font);
+    font-size: var(--editor-size);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    tab-size: 8;
+}
+
+:root[data-wrap="off"] #editor,
+:root[data-wrap="off"] #find-mirror {
+    overflow-wrap: normal;
+    white-space: pre;
+}
+
+:root[data-direction="rtl"] #editor,
+:root[data-direction="rtl"] #find-mirror {
+    direction: rtl;
+}

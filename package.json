@@ -1,6 +1,6 @@
 {
   "name": "crypto-notepad-web",
-  "version": "0.1.0-alpha.1",
+  "version": "0.9.0-beta",
   "private": true,
   "description": "Web version of Crypto Notepad: opens and saves the same encrypted .cnp files",
   "license": "MIT",

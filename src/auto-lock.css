@@ -1,0 +1,16 @@
+/* The page is empty while it is in the background or the note is being locked, so there is nothing to see in the list of open apps */
+:root[data-concealed] body > * {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: none !important;
+}
+
+:root[data-concealed="locking"]::after {
+    content: "Locking…";
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--soft);
+    font: 16px system-ui, sans-serif;
+}

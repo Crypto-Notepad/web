@@ -68,7 +68,10 @@ export async function decrypt(file: string, password: string, keyFileHash: Uint8
     if (password === '') {
         throw new CnpError('wrong-password');
     }
-    const keys = await deriveKeys(password, header.usesKeyFile ? keyFileHash : null, header);
+    return open(header, content, await deriveKeys(password, header.usesKeyFile ? keyFileHash : null, header));
+}
+
+async function open(header: Header, content: Bytes, keys: Keys): Promise<string> {
     const macOffset = content.length - hashSize;
     if (!areEqual(await computeMac(keys.authentication, content.subarray(0, macOffset)), content.subarray(macOffset))) {
         throw new CnpError('wrong-password');
@@ -80,6 +83,57 @@ export async function decrypt(file: string, password: string, keyFileHash: Uint8
         throw new CnpError('damaged'); // not possible in a file made by the app, because the authentication code is right
     }
     return new TextDecoder('utf-8', { ignoreBOM: true }).decode(decrypted);
+}
+
+/**
+ * The keys of a note that is open, to keep copies of the unsaved text, see docs/file-format.md. The copies have the same salt and parameters,
+ * so the key is calculated once. They are only CryptoKey objects that can't be read, and the password is not in them
+ */
+export interface Session {
+    header: Omit<Header, 'iv'>;
+    keys: Keys;
+}
+
+/** The salt is new for every session */
+export async function startSession(password: string, keyFileHash: Uint8Array | null): Promise<Session> {
+    if (password === '') {
+        throw new Error('The password is empty.');
+    }
+    const header = { usesKeyFile: keyFileHash !== null, ...defaults, salt: crypto.getRandomValues(new Uint8Array(saltSize)) };
+    return { header, keys: await deriveKeys(password, keyFileHash, { ...header, iv: new Uint8Array(ivSize) }) };
+}
+
+/** Makes a file with the text. The initialization vector is new for every call, the key is the same for all of them */
+export async function encryptInSession(text: string, session: Session): Promise<string> {
+    const header: Header = { ...session.header, iv: crypto.getRandomValues(new Uint8Array(ivSize)) };
+    const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: header.iv }, session.keys.encryption, encoder.encode(text)));
+    let content = concat(writeHeader(header), encrypted);
+    content = concat(content, await computeMac(session.keys.authentication, content));
+    content = concat(content, await computeChecksum(content));
+    return signature + toBase64(content);
+}
+
+/** Opens files that were made in one session, with one calculation of the key. Returns the session too, so the copies can go on */
+export async function decryptSession(files: string[], password: string, keyFileHash: Uint8Array | null): Promise<{ texts: string[]; session: Session }> {
+    const parsed = await Promise.all(files.map(parse));
+    const { header } = parsed[0]!;
+    if (header.usesKeyFile && keyFileHash === null) {
+        throw new CnpError('key-file-needed');
+    }
+    if (password === '') {
+        throw new CnpError('wrong-password');
+    }
+    const keys = await deriveKeys(password, header.usesKeyFile ? keyFileHash : null, header);
+    const texts: string[] = [];
+    for (const { header: next, content } of parsed) {
+        // Another salt or other parameters mean another key
+        if (!areEqual(next.salt, header.salt) || next.memorySize !== header.memorySize || next.iterations !== header.iterations || next.parallelism !== header.parallelism) {
+            throw new CnpError('damaged');
+        }
+        texts.push(await open(next, content, keys));
+    }
+    const { iv: _, ...sessionHeader } = header;
+    return { texts, session: { header: sessionHeader, keys } };
 }
 
 /** Checks everything that can be checked without the password */
@@ -140,7 +194,12 @@ function parseHeader(content: Bytes): Header {
     return header;
 }
 
-async function deriveKeys(password: string, keyFileHash: Uint8Array | null, header: Header) {
+interface Keys {
+    encryption: CryptoKey;
+    authentication: CryptoKey;
+}
+
+async function deriveKeys(password: string, keyFileHash: Uint8Array | null, header: Header): Promise<Keys> {
     const key = await argon2id({
         password: encoder.encode(password),
         salt: header.salt,

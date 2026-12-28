@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0-beta (2026-12-28)
+
+* Unsaved changes are kept in an encrypted copy if the page is closed
+* Auto lock and hiding the text in the background
+* Password generator, as in the Windows app
+* Search and replace
+* Text files can be opened to encrypt them, and a note can be exported
+* Settings of the editor: font, size, word wrap, right-to-left reading
+* Undo, Redo, Insert Date Time and Read-Only as buttons
+* Clearing the clipboard some time after copying
+* Checking for new versions, only if you agree
+* The app can be installed, and its icon has the commands New note and Open
+* About shows the commit from which the app is built
+* The settings are in tabs, and Reset to Defaults returns all of them
+* The status bar is no longer covered by the keyboard in Brave on iPhone
+
 ## 0.1.0-alpha.1 (2026-12-27)
 
 The first version for testing. It opens and saves the same encrypted `.cnp` files as Crypto Notepad for Windows 2.0.0 and later.

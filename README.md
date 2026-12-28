@@ -13,16 +13,21 @@
 
 [![screenshot](https://raw.githubusercontent.com/wiki/Crypto-Notepad/web/images/main.png)](https://crypto-notepad.github.io/web/)
 
-> This is an alpha version. Keep copies of important notes.
+> This is a beta version. Keep copies of important notes.
 
 ## Features
 
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
-* Locking of the opened note
-* Nothing is sent anywhere: the page is not allowed to connect to anything
-* Works offline and can be installed from the browser
+* Unsaved changes of a note with a password are kept encrypted if the page is closed, and can be restored
+* Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
+* Search and replace
+* Password generator: random passwords and passphrases, the same as in the Windows app
+* Opens text files to encrypt them, and exports a note to a text file (not encrypted, after a warning)
+* Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
+* Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * Light and dark themes, computers and phones
+* Settings of the editor: font, text size, word wrap, right-to-left reading. Undo, Redo, Insert Date Time and Read-Only for phones too
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
 
@@ -37,6 +42,10 @@ What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
 
   Your copy changes only when you press **Sync fork**. Do it from time to time, new versions can have security fixes.
 
+### Updates
+
+At the first start the app asks whether to check for new versions once a day. If the answer is no, it never does it, and you can check in the settings when you want. Only the number of the latest version is requested, and nothing is downloaded until you press **Update**. To remove this function from your own copy, make `originalAddress` in `build.mjs` empty.
+
 ## Limits
 
 * Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file.
@@ -50,4 +59,5 @@ Found a bug or have an idea? Create an [issue](https://github.com/Crypto-Notepad
 ## Thanks to
 
 * [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id
+* [EFF](https://www.eff.org/dice) for the word list of the passphrases
 * [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)

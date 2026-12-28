@@ -1,0 +1,150 @@
+/* Password generator */
+#generator-dialog {
+    width: min(480px, calc(100% - 24px));
+    font-size: 14px;
+}
+
+.segments {
+    display: flex;
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.segments label {
+    position: relative;
+    flex: 1;
+}
+
+.segments input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.segments span {
+    display: grid;
+    place-items: center;
+    height: 40px;
+    background: var(--button);
+}
+
+.segments input:checked + span {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+.segments input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: -4px;
+}
+
+#generator-dialog h2 {
+    margin-bottom: 12px;
+}
+
+#generator-dialog .field {
+    margin-bottom: 6px;
+}
+
+#generator-dialog .field > span {
+    flex: 1;
+}
+
+#generator-dialog .field input {
+    flex: none;
+    width: 88px;
+}
+
+.types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    margin-bottom: 4px;
+}
+
+#generator-dialog .check {
+    gap: 8px;
+}
+
+#generator-strength {
+    margin: 6px 0;
+    font-weight: 600;
+}
+
+#generator-strength.weak { color: var(--error); }
+#generator-strength.medium { color: var(--amber); }
+#generator-strength.strong { color: var(--green); }
+
+#generator-list {
+    max-height: 180px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+    font: 14px/1.3 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    list-style: none;
+}
+
+#generator-list:empty {
+    display: none;
+}
+
+#generator-list li {
+    padding: 5px 8px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+#generator-list li[aria-selected="true"] {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+/* Read by screen readers only */
+.hidden-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* The buttons stay in view while the settings are scrolled */
+#generator-dialog .footer {
+    position: sticky;
+    bottom: -20px;
+    margin: 0 -20px -20px;
+    padding: 0 20px 20px;
+    border-top: 1px solid var(--divider);
+    background: var(--window);
+}
+
+#generator-dialog .buttons {
+    margin-top: 10px;
+}
+
+.field .generate-password {
+    border-color: transparent;
+    background: none;
+}
+
+/* Used to copy in the browsers that don't have the clipboard API. It must be on the page, but invisible */
+.clipboard-helper {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+    font-size: 16px; /* iPhone enlarges the page when a smaller field gets the focus */
+}

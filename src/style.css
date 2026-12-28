@@ -1,3 +1,8 @@
+@import "./auto-lock.css";
+@import "./editor.css";
+@import "./generator.css";
+@import "./more-menu.css";
+
 /* The colors are the same as in the light and dark themes of the Windows app */
 :root {
     color-scheme: light;
@@ -127,7 +132,9 @@ h1 {
 }
 
 .tag {
+    flex: none;
     padding: 0 7px;
+    white-space: nowrap;
     border: 1px solid var(--line);
     border-radius: 9px;
     color: var(--soft);
@@ -145,12 +152,14 @@ h1 {
     align-items: center;
     justify-content: center;
     gap: 7px;
+    flex: none;
     min-width: 40px;
     height: 40px;
     padding: 0 10px;
     border: 0;
     border-radius: 6px;
     background: none;
+    white-space: nowrap;
 }
 
 #toolbar button:disabled {
@@ -172,14 +181,16 @@ h1 {
     }
 }
 
-@media (max-width: 760px) {
-    #toolbar {
-        justify-content: space-between;
+@media (max-width: 960px) {
+    #toolbar button {
+        height: 44px;
     }
+}
 
+/* On a phone the names don't fit, and the buttons share the whole width, so they are easy to press */
+@media (max-width: 640px) {
     #toolbar button {
         flex: 1 1 44px;
-        height: 44px;
         padding: 0;
     }
 
@@ -197,13 +208,26 @@ h1 {
     }
 }
 
-#update-bar {
+#update-bar,
+#password-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     padding: 6px 12px;
     border-top: 1px solid var(--divider);
+}
+
+#update-text,
+#password-text {
+    flex: 1;
+}
+
+#update-bar #close-update-bar,
+#password-bar #close-password-bar {
+    min-width: 40px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
 }
 
 /* Text */
@@ -227,15 +251,141 @@ main {
     outline: 0;
     background: none;
     resize: none;
-    font-size: 16px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-    tab-size: 8;
 }
 
 ::placeholder {
     color: var(--soft);
     opacity: 1;
+}
+
+/* Find and replace */
+#find-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px;
+}
+
+.find-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.find-row input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+    font-size: 16px; /* iPhone enlarges the page if it is smaller */
+}
+
+.find-row input[type="text"]:focus {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: 0;
+}
+
+.find-row button {
+    flex: none;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--button);
+    font-size: 14px;
+}
+
+.find-row .find-toggle {
+    font-size: 16px;
+}
+
+.find-row button:disabled,
+.find-row input:disabled {
+    opacity: 0.5;
+}
+
+.find-row #find-close,
+.find-row .find-toggle {
+    border-color: transparent;
+    background: none;
+}
+
+.find-toggle.on {
+    transform: rotate(90deg);
+}
+
+#replace-row {
+    padding-left: 40px; /* under the field, not under the button */
+}
+
+.find-options {
+    font-size: 14px;
+}
+
+.find-options .check {
+    gap: 6px;
+    min-height: 32px;
+    margin: 0 6px 0 0;
+}
+
+.find-options .check input {
+    width: 18px;
+    height: 18px;
+}
+
+#find-status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--soft);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#find-status.warning {
+    color: var(--error);
+}
+
+@media (hover: hover) {
+    .find-row button:hover:enabled {
+        background: var(--button-hover);
+    }
+}
+
+/* The found text, because a text field doesn't show its selection while it doesn't have the focus */
+#find-layer {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#find-layer div {
+    position: absolute;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 38%, transparent);
+    outline: 1px solid var(--accent);
+}
+
+/* A hidden copy of the text, to measure where a part of it is. It has to look as the editor does, see editor.css */
+#find-measure {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#find-mirror {
+    padding: 10px 12px;
+    white-space: pre-wrap;
 }
 
 footer {
@@ -356,26 +506,42 @@ fieldset {
     cursor: pointer;
 }
 
+/* The buttons are inside the field, so its right edge is the same as of the buttons under it */
+.field:has(> input ~ button) {
+    gap: 0;
+    padding-right: 2px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+}
+
+.field:has(> input ~ button):has(> input:focus) {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+}
+
+.field:has(> input ~ button) > input:is(input, :focus) {
+    height: 38px;
+    border: 0;
+    outline: 0;
+    background: none;
+}
+
 .field button {
     display: grid;
     flex: none;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 34px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--button);
+    border: 0;
+    border-radius: 3px;
+    background: none;
 }
 
 .field button svg {
     width: 20px;
     height: 20px;
-}
-
-.field .eye {
-    border-color: transparent;
-    background: none;
 }
 
 .eye .shown,
@@ -405,22 +571,27 @@ fieldset {
     display: none;
 }
 
+/* The buttons fill the whole row, also when some of them are in the next row on a narrow screen */
 .buttons {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 8px;
     margin-top: 16px;
 }
 
 .buttons button,
-#update-button {
+#update-bar button,
+#password-bar button {
     min-width: 92px;
     min-height: 40px;
     padding: 6px 16px;
     border: 1px solid var(--line);
     border-radius: 4px;
     background: var(--button);
+}
+
+.buttons button {
+    flex: 1 1 100px;
 }
 
 .buttons .primary {
@@ -436,7 +607,8 @@ fieldset:disabled button {
 @media (hover: hover) {
     .field button:hover:enabled,
     .buttons button:not(.primary):hover:enabled,
-    #update-button:hover {
+    #update-bar button:hover,
+    #password-bar button:hover {
         background: var(--button-hover);
     }
 }
@@ -456,13 +628,113 @@ fieldset:disabled button {
     margin: 0 0 8px;
 }
 
-#settings-dialog ul {
+.tabs {
+    display: flex;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--divider);
+}
+
+.tabs button {
+    flex: 1;
+    min-height: 40px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--soft);
+}
+
+.tabs button[aria-selected=true] {
+    border-color: var(--accent);
+    color: inherit;
+    font-weight: 600;
+}
+
+/* All tabs are in the same place, so the window has the height of the highest one and doesn't jump */
+.panels {
+    display: grid;
+}
+
+.panels > div {
+    grid-area: 1 / 1;
+    min-width: 0;
+    visibility: hidden;
+}
+
+.panels > .selected {
+    visibility: visible;
+}
+
+#update-dialog {
+    width: min(440px, calc(100% - 24px));
+    font-size: 14px;
+}
+
+#update-dialog :is(p, ul) {
     margin: 0 0 12px;
+}
+
+#update-dialog h3 {
+    margin: 0 0 8px;
+}
+
+#update-dialog ul {
     padding-left: 20px;
 }
 
-#settings-dialog li {
-    margin-bottom: 5px;
+#update-dialog li {
+    margin-bottom: 6px;
+}
+
+/* The Close button stays on the screen of a phone */
+#settings-dialog .group {
+    margin-top: 14px;
+    padding-top: 2px;
+    border-top: 1px solid var(--divider);
+}
+
+#settings-dialog .group h3 {
+    margin: 8px 0 8px;
+}
+
+#settings-dialog .field > span {
+    flex: 0 0 5.5em;
+}
+
+#settings-dialog .group > .buttons {
+    margin-top: 8px;
+}
+
+#settings-dialog form > .buttons:last-child {
+    position: sticky;
+    bottom: -20px;
+    margin: 12px -20px -20px;
+    padding: 10px 20px;
+    border-top: 1px solid var(--divider);
+    background: var(--window);
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    margin-bottom: 4px;
+}
+
+.check input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+}
+
+#update-state:empty,
+#update-changes:empty {
+    display: none;
+}
+
+#update-checksum {
+    overflow-wrap: anywhere;
 }
 
 .links {
