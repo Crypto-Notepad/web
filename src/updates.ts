@@ -51,7 +51,13 @@ async function check(): Promise<Update | null> {
     return isNewer(info.version, VERSION) ? { ...info, way: IS_SINGLE_FILE ? 'download' : 'sync' } : null;
 }
 
-export async function startUpdates(hasChanges: () => boolean): Promise<void> {
+export interface UpdatesHost {
+    /** Asks about the changes that are not saved. False if the user doesn't want to update now */
+    prepare(): Promise<boolean>;
+    reload(): void;
+}
+
+export async function startUpdates(host: UpdatesHost): Promise<void> {
     const bar = get('#update-bar');
     const checkbox = get<HTMLInputElement>('#check-updates');
     const checkButton = get<HTMLButtonElement>('#check-button');
@@ -132,8 +138,7 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
     get('form', dialog).addEventListener('submit', (event) => event.preventDefault());
 
     installButton.addEventListener('click', async () => {
-        if (hasChanges()) {
-            await ask('Save the note before the update, the page will be reloaded.', 'OK');
+        if (!await host.prepare()) {
             return;
         }
         installButton.disabled = true;
@@ -141,7 +146,7 @@ export async function startUpdates(hasChanges: () => boolean): Promise<void> {
         installError.textContent = '';
         try {
             await askWorker('install');
-            location.reload();
+            host.reload();
         } catch (error) {
             installError.textContent = getErrorText(error);
             installButton.textContent = 'Update';

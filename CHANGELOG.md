@@ -5,6 +5,8 @@
 * A new password is saved to the file at once
 * Clearer names and explanations in the settings
 * New icon of the app
+* The opened note stays after a reload, a restart or an update: it is shown locked
+* The note can be saved and the app updated in one step
 
 ## 0.9.1-beta (2026-12-28)
 

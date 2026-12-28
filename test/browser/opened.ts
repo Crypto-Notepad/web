@@ -1,0 +1,371 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import type { Browser, BrowserContext, BrowserType, Page } from 'playwright';
+import type { OpenedRecord } from '../../src/opened-note.ts';
+import { hashKeyFile, referenceDecrypt, referenceEncrypt } from '../reference.ts';
+import { startServer } from './server.ts';
+
+const password = 'пароль 123';
+const text = 'First line\nSecond line of the note';
+
+/** The opened note stays after a reload and a restart: it is shown locked */
+export function testOpened(engine: BrowserType): void {
+    describe(`${engine.name()} opened note`, { concurrency: false }, () => {
+        let browser: Browser;
+        let server: Awaited<ReturnType<typeof startServer>>;
+        const problems: string[] = [];
+
+        before(async () => {
+            server = await startServer();
+            browser = await engine.launch();
+        });
+        after(async () => {
+            await browser.close();
+            server.close();
+        });
+
+        async function newContext(useFileSystem = false): Promise<BrowserContext> {
+            const context = await browser.newContext();
+            context.setDefaultTimeout(10_000);
+            await context.addInitScript((useFileSystem) => {
+                for (const [name, value] of [['check-updates', 'no'], ['download-info', 'shown'], ['password-tip', 'shown']]) {
+                    localStorage.getItem(`crypto-notepad-${name}`) ?? localStorage.setItem(`crypto-notepad-${name}`, value!);
+                }
+                if (!useFileSystem) {
+                    Reflect.deleteProperty(window, 'showOpenFilePicker');
+                    Reflect.deleteProperty(window, 'showSaveFilePicker');
+                    return;
+                }
+                // The file is in the storage of the browser, because the windows of the system can't be used in a test
+                const getHandle = async () => (await navigator.storage.getDirectory()).getFileHandle('note.cnp', { create: true });
+                Object.assign(window, {
+                    showOpenFilePicker: async () => [await getHandle()],
+                    showSaveFilePicker: async () => (await navigator.storage.getDirectory()).getFileHandle('new.cnp', { create: true }),
+                    writeTestFile: async (content: string) => {
+                        const stream = await (await getHandle()).createWritable();
+                        await stream.write(content);
+                        await stream.close();
+                    },
+                    readTestFile: async () => (await (await getHandle()).getFile()).text(),
+                    removeTestFile: async () => (await navigator.storage.getDirectory()).removeEntry('note.cnp')
+                });
+            }, useFileSystem);
+            return context;
+        }
+        async function newPage(context: BrowserContext, query = ''): Promise<Page> {
+            const page = await context.newPage();
+            page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+            page.on('pageerror', (error) => problems.push(error.message));
+            await page.goto(server.url + query);
+            return page;
+        }
+        async function close(context: BrowserContext) {
+            await context.close();
+            assert.deepEqual(problems.splice(0), []);
+        }
+        async function enterPassword(page: Page, form: string, key = false) {
+            await page.fill(`${form} [name=password]`, password);
+            if (key) {
+                const chooser = page.waitForEvent('filechooser');
+                await page.click(`${form} .select-key-file`);
+                await (await chooser).setFiles({ name: 'key.bin', mimeType: 'application/octet-stream', buffer: Buffer.from('key file') });
+                await page.waitForFunction((form) => document.querySelector<HTMLInputElement>(`${form} .key-file input`)!.value === 'key.bin', form);
+            }
+            await page.click(`${form} .primary`);
+        }
+        async function openNote(page: Page, name = 'note.cnp', key: Uint8Array | null = null, content = text) {
+            const chooser = page.waitForEvent('filechooser');
+            await page.click('#open-button');
+            await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(content, password, key)) });
+            await enterPassword(page, '#open-dialog', key !== null);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await waitForRecords(page, (records) => records.some((record) => record.name === name));
+        }
+        const getRecords = (page: Page) => page.evaluate(() => new Promise<OpenedRecord[]>((resolve, reject) => {
+            const request = indexedDB.open('crypto-notepad-opened');
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+                const all = request.result.transaction('notes').objectStore('notes').getAll();
+                all.onsuccess = () => { request.result.close(); resolve(all.result.map((record) => ({ ...record, handle: record.handle && 'handle' }))); };
+            };
+        }));
+        async function waitForRecords(page: Page, check: (records: OpenedRecord[]) => boolean): Promise<OpenedRecord[]> {
+            for (let attempt = 0; attempt < 100; attempt++) {
+                const records = await getRecords(page);
+                if (check(records)) {
+                    return records;
+                }
+                await page.waitForTimeout(50);
+            }
+            throw new Error(`unexpected records: ${JSON.stringify(await getRecords(page))}`);
+        }
+        async function waitForLocked(page: Page, name = 'note.cnp') {
+            await page.waitForSelector('#lock-panel');
+            assert.equal(await page.textContent('#file-name'), name);
+            assert.equal(await page.isVisible('#editor'), false);
+        }
+        async function unlock(page: Page, expected: string, key = false) {
+            await enterPassword(page, '#lock-panel', key);
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await page.inputValue('#editor'), expected);
+        }
+        async function assertEmpty(page: Page) {
+            await page.waitForTimeout(400);
+            assert.equal(await page.isVisible('#lock-panel'), false);
+            assert.equal(await page.textContent('#file-name'), 'Unnamed.cnp');
+        }
+
+        test('shows the note locked after a reload, in the same place of the text', async () => {
+            const context = await newContext();
+            const page = await newPage(context);
+            await openNote(page);
+            const [record] = await getRecords(page);
+            assert.deepEqual(Object.keys(record!).sort(), ['content', 'handle', 'id', 'name', 'used']);
+            assert.equal(referenceDecrypt(record!.content, password, null), text);
+            const storage = JSON.stringify([record, await page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }])]);
+            assert.ok(!storage.includes('First line') && !storage.includes(password), 'the text or the password is kept in clear');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(3, 7));
+            await page.reload();
+            await waitForLocked(page);
+            assert.equal(await page.isVisible('#lock-panel .key-file'), false);
+            assert.equal(await page.isVisible('#changed-mark'), false);
+            assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).name), 'password');
+            await page.fill('#lock-panel [name=password]', 'wrong');
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => document.querySelector('#lock-panel .error')!.textContent === 'Invalid password!');
+            await unlock(page, text);
+            assert.equal(await page.isVisible('#changed-mark'), false);
+            assert.deepEqual(await page.evaluate(() => { const { selectionStart, selectionEnd } = document.querySelector<HTMLTextAreaElement>('#editor')!; return [selectionStart, selectionEnd]; }), [3, 7]);
+            // The note that is locked by the user stays locked
+            await page.click('#lock-button');
+            await waitForLocked(page);
+            await page.reload();
+            await waitForLocked(page);
+            await unlock(page, text);
+            await close(context);
+        });
+
+        test('shows the note after a restart, with a key file', async () => {
+            const context = await newContext();
+            const page = await newPage(context);
+            await openNote(page, 'key.cnp', hashKeyFile(Buffer.from('key file')));
+            await page.close();
+            const next = await newPage(context);
+            await waitForLocked(next, 'key.cnp');
+            assert.equal(await next.isVisible('#lock-panel .key-file'), true);
+            assert.equal(await next.getAttribute('#lock-panel .key-file input', 'placeholder'), 'Key file');
+            await enterPassword(next, '#lock-panel');
+            await next.waitForFunction(() => document.querySelector('#lock-panel .error')!.textContent === 'Select the key file of this note.');
+            await unlock(next, text, true);
+            // After the usual lock only the password is needed
+            await next.click('#lock-button');
+            await waitForLocked(next, 'key.cnp');
+            assert.equal(await next.isVisible('#lock-panel .key-file'), false);
+            await unlock(next, text);
+            await close(context);
+        });
+
+        test('restores the changes that are not saved together with the note, and without a question', async () => {
+            const context = await newContext();
+            const page = await newPage(context);
+            await openNote(page);
+            await page.fill('#editor', 'changed text');
+            await page.click('#lock-button'); // the copy of the changes is made at once
+            await waitForLocked(page);
+            await page.close();
+            const next = await newPage(context);
+            await waitForLocked(next);
+            assert.equal(await next.isVisible('#changed-mark'), true);
+            await next.waitForTimeout(300);
+            assert.equal(await next.isVisible('#restore-dialog'), false);
+            await unlock(next, 'changed text');
+            assert.equal(await next.isVisible('#changed-mark'), true);
+            const download = next.waitForEvent('download');
+            await next.click('#save-button');
+            await download;
+            await next.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await waitForRecords(next, ([record]) => referenceDecrypt(record!.content, password, null) === 'changed text');
+            await next.reload();
+            await waitForLocked(next);
+            assert.equal(await next.isVisible('#changed-mark'), false);
+            await unlock(next, 'changed text');
+            await close(context);
+        });
+
+        test('forgets the note when another one is started or opened', async () => {
+            const context = await newContext();
+            const page = await newPage(context);
+            await openNote(page);
+            await page.reload();
+            await waitForLocked(page);
+            await page.click('#new-button'); // without the password
+            assert.equal(await page.isVisible('#lock-panel'), false);
+            await waitForRecords(page, (records) => records.length === 0);
+            await page.reload();
+            await assertEmpty(page);
+            await openNote(page, 'first.cnp');
+            await page.reload();
+            await waitForLocked(page, 'first.cnp');
+            await openNote(page, 'second.cnp');
+            await waitForRecords(page, (records) => records.length === 1 && records[0]!.name === 'second.cnp');
+            await page.reload();
+            await waitForLocked(page, 'second.cnp');
+            await close(context);
+        });
+
+        test('unsaved changes of the locked note are deleted only after a question', async () => {
+            const context = await newContext();
+            const page = await newPage(context);
+            await openNote(page);
+            await page.fill('#editor', 'changed text');
+            await page.click('#lock-button');
+            await waitForLocked(page);
+            await page.close();
+            const next = await newPage(context);
+            await waitForLocked(next);
+            await next.click('#new-button');
+            assert.match((await next.textContent('#message-text'))!, /locked and has changes that are not saved/);
+            await next.click('#message-dialog button:nth-child(1)');
+            await waitForLocked(next);
+            await next.click('#new-button');
+            await next.click('#message-dialog button:nth-child(2)');
+            await assertEmpty(next);
+            await next.close();
+            const last = await newPage(context);
+            await assertEmpty(last);
+            assert.equal(await last.isVisible('#restore-dialog'), false);
+            await close(context);
+        });
+
+        test('windows do not mix their notes', async () => {
+            const context = await newContext();
+            const a = await newPage(context);
+            await openNote(a, 'a.cnp', null, 'text a');
+            const b = await newPage(context);
+            await assertEmpty(b);
+            await openNote(b, 'b.cnp', null, 'text b');
+            await a.reload();
+            await b.reload();
+            await waitForLocked(a, 'a.cnp');
+            await waitForLocked(b, 'b.cnp');
+            await a.close();
+            await b.close();
+            const c = await newPage(context);
+            await waitForLocked(c, 'b.cnp'); // the last one
+            await unlock(c, 'text b');
+            const d = await newPage(context, '?action=new');
+            await assertEmpty(d); // a new note is wanted
+            const e = await newPage(context);
+            await waitForLocked(e, 'a.cnp');
+            await close(context);
+        });
+
+        test('the setting turns it off and deletes the kept notes', async () => {
+            const context = await newContext();
+            const closed = await newPage(context);
+            await openNote(closed, 'closed.cnp');
+            const page = await newPage(context);
+            await assertEmpty(page);
+            await openNote(page, 'open.cnp');
+            await closed.close();
+            assert.equal((await getRecords(page)).length, 2);
+            assert.equal(await page.isChecked('#keep-opened'), true, 'on by default');
+            await page.click('#settings-button');
+            await page.click('#security-tab');
+            await page.uncheck('#keep-opened');
+            await page.click('#settings-dialog .cancel');
+            await waitForRecords(page, (records) => records.length === 0);
+            await page.reload();
+            await assertEmpty(page);
+            assert.equal(await page.isChecked('#keep-opened'), false);
+            const chooser = page.waitForEvent('filechooser');
+            await page.click('#open-button');
+            await (await chooser).setFiles({ name: 'note.cnp', mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(text, password, null)) });
+            await enterPassword(page, '#open-dialog');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.waitForTimeout(300);
+            assert.deepEqual(await getRecords(page), []);
+            await page.click('#settings-button');
+            await page.click('#security-tab');
+            await page.check('#keep-opened');
+            await waitForRecords(page, (records) => records.length === 1); // the opened note at once
+            await close(context);
+        });
+
+        test('works without a storage', async () => {
+            const context = await newContext();
+            await context.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open: () => { throw new Error('No storage'); } } }); });
+            const page = await newPage(context);
+            const chooser = page.waitForEvent('filechooser');
+            await page.click('#open-button');
+            await (await chooser).setFiles({ name: 'note.cnp', mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(text, password, null)) });
+            await enterPassword(page, '#open-dialog');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await page.isDisabled('#keep-opened'), true);
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            await page.reload();
+            await assertEmpty(page);
+            await close(context);
+        });
+
+        test('reads the file again and saves to it', { skip: engine.name() !== 'chromium' }, async () => {
+            const context = await newContext(true);
+            const page = await newPage(context);
+            const write = (content: string) => page.evaluate((content) => (window as any).writeTestFile(content), content);
+            const read = () => page.evaluate(() => (window as any).readTestFile()) as Promise<string>;
+            const waitForState = (state: string) => page.waitForFunction((state) => document.querySelector('#state')!.textContent === state && !document.querySelector<HTMLButtonElement>('#open-button')!.disabled, state);
+            await write(referenceEncrypt(text, password, null));
+            await page.click('#open-button');
+            await enterPassword(page, '#open-dialog');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await waitForRecords(page, ([record]) => record?.handle !== null && record !== undefined);
+
+            // Changed by another program while the app was closed
+            await write(referenceEncrypt('from another program', password, null));
+            await page.reload();
+            await waitForLocked(page);
+            await unlock(page, 'from another program');
+            await waitForState('Ready');
+            assert.equal(await page.isVisible('#changed-mark'), false);
+            await page.fill('#editor', 'saved after a reload');
+            await page.click('#save-button');
+            await waitForState('Saved');
+            assert.equal(referenceDecrypt(await read(), password, null), 'saved after a reload');
+
+            // The user doesn't allow the access: the copy is used, and the browser asks again when the note is saved
+            await page.evaluate(() => (window as any).writeTestFile('other'));
+            await page.reload();
+            await waitForLocked(page);
+            await page.evaluate(() => { FileSystemFileHandle.prototype.requestPermission = async () => 'denied'; });
+            await unlock(page, 'saved after a reload');
+            await waitForState('Opened from the copy in the browser');
+            await page.evaluate(() => { FileSystemFileHandle.prototype.requestPermission = async () => 'granted'; });
+            await page.click('#save-button');
+            await page.waitForFunction(() => document.querySelector('#message-text')!.textContent!.includes('was changed by another program'));
+            await page.click('#message-dialog button:nth-child(1)');
+
+            // The file is not a note any more, then it is deleted. The last text is not lost
+            for (const [message, prepare] of [['is not a note any more', 'writeTestFile'], ['was moved or deleted', 'removeTestFile']] as const) {
+                if (prepare === 'removeTestFile') {
+                    await write(referenceEncrypt('before deleting', password, null));
+                    await page.click('#open-button');
+                    await page.click('#message-dialog button:nth-child(2)');
+                    await enterPassword(page, '#open-dialog');
+                    await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                    await waitForRecords(page, ([record]) => record !== undefined && referenceDecrypt(record.content, password, null) === 'before deleting');
+                }
+                await page.evaluate((name) => (window as any)[name]('not a note'), prepare);
+                await page.reload();
+                await waitForLocked(page);
+                await unlock(page, prepare === 'removeTestFile' ? 'before deleting' : 'saved after a reload');
+                await page.waitForFunction((message) => document.querySelector('#message-text')!.textContent!.includes(message), message);
+                await page.click('#message-dialog .primary');
+                assert.equal(await page.isVisible('#changed-mark'), true);
+            }
+            await page.click('#save-button');
+            await waitForState('Saved');
+            assert.equal(await page.textContent('#file-name'), 'new.cnp');
+            await close(context);
+        });
+    });
+}

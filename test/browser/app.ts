@@ -1420,6 +1420,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded' && !document.querySelector('#changed-mark:not([hidden])'));
             assert.equal(await page.isVisible('#message-dialog'), false, 'only once');
             await page.reload();
+            await page.waitForSelector('#lock-panel');
+            await page.click('#new-button');
             await page.fill('#editor', 'again');
             await page.click('#save-button');
             await page.fill('#new-password-dialog [name=password]', password);
@@ -1803,16 +1805,31 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#editor', text);
             await page.click('#details-button');
             await page.click('#install-button');
-            assert.match((await page.textContent('#message-text'))!, /Save the note/);
-            await page.click('#message-dialog .primary');
-            await page.click('#update-dialog .cancel');
-            assert.equal(await getText(page), text);
-            await page.fill('#editor', '');
-            await page.click('#settings-button');
-            await page.click('#about-tab');
-            await page.click('#check-button');
+            assert.equal(await page.textContent('#message-text'), 'Save the note before the update?');
+            await page.click('#message-dialog button:nth-child(1)');
+            // Without a password the text can't be kept, so it is asked once more
             await page.click('#install-button');
+            await page.click('#message-dialog button:nth-child(2)');
+            await page.waitForFunction(() => document.querySelector('#message-text')!.textContent === 'The changes that are not saved will be lost.');
+            await page.click('#message-dialog button:nth-child(1)');
+            assert.equal(await getText(page), text);
+            // The saving is canceled, so nothing is updated
+            await page.click('#install-button');
+            await page.click('#message-dialog .primary');
+            await page.click('#new-password-dialog .cancel');
+            assert.equal(await page.textContent('#install-button'), 'Update');
+            assert.equal(await getText(page), text);
+            await page.click('#install-button');
+            await page.click('#message-dialog .primary');
+            await page.fill('#new-password-dialog [name=name]', 'before the update');
+            await page.fill('#new-password-dialog [name=password]', password);
+            await page.fill('#new-password-dialog [name=confirmation]', password);
+            const saved = page.waitForEvent('download');
+            await page.click('#new-password-dialog .primary');
+            await saved;
             await page.waitForFunction(() => document.querySelector('.tag')?.textContent === 'new version');
+            await page.waitForSelector('#lock-panel'); // the same note after the update
+            assert.equal(await page.textContent('#file-name'), 'before the update.cnp');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
             await page.reload();
             await page.waitForTimeout(300);

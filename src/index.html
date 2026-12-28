@@ -61,6 +61,7 @@
                     <input type="password" name="password" placeholder="Password" aria-label="Password" {{private}}>
                     {{EyeButton}}
                 </div>
+                <div class="field key-file" hidden data-placeholder="Key file">{{KeyFileField}}</div>
                 <p class="error" role="alert"></p>
                 <div class="buttons">
                     <button class="primary">Unlock</button>
@@ -290,6 +291,11 @@
                         <span id="keep-changes-name">Restore unsaved changes</span>
                         <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
                         <small id="keep-changes-info">Keeps an encrypted copy until you save the note.</small>
+                    </label>
+                    <label class="option">
+                        <span id="keep-opened-name">Remember the opened note</span>
+                        <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
+                        <small id="keep-opened-info">Next time it is shown locked. Its name is not encrypted.</small>
                     </label>
                     <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
                 </div>

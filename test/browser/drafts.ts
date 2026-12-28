@@ -46,6 +46,7 @@ export function testDrafts(engine: BrowserType): void {
                 Reflect.deleteProperty(window, 'showSaveFilePicker');
                 if (!localStorage.getItem('crypto-notepad-check-updates')) {
                     localStorage.setItem('crypto-notepad-check-updates', 'no');
+                    localStorage.setItem('crypto-notepad-keep-opened', 'no'); // then the copies are offered in a window, see also opened.ts
                 }
             });
             if (initScript) {
