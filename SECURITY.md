@@ -20,7 +20,7 @@ Only the latest version gets fixes.
 * Text files that you open or export. They are not encrypted, and the app can't delete them: do it yourself, when they are not needed.
 * Weak passwords. Argon2id makes guessing slow, but not impossible.
 * Someone who can change the website. Use the HTML file from the releases or your own copy to avoid it.
-* Other pages of the same address. Browsers give one storage to the whole address, for example `name.github.io`, so all pages that are published there can read what the app keeps in the browser: encrypted notes, names and settings. Don't publish pages that you don't trust next to your own copy.
+* Other pages of the same address. Browsers give one storage to the whole address, for example `name.github.io`, so all pages that are published there can read what the app keeps in the browser: encrypted notes, names and settings. Don't publish pages that you don't trust next to your own copy. The same is about the HTML file: all HTML files that are opened from the disk share one storage.
 * Locking that is not done: a note without a password can't be encrypted, so it is only hidden in the background. A browser can stop a page before it finishes locking, for example in the background of a phone.
 * Clearing the clipboard that is not done: browsers allow it only for an open page, and the clipboard is read only when you press **Paste**, so the app can't know if something else was copied. It is cleared when you return to the page.
 * Copies that stay: the copy of unsaved changes is kept until the note is saved or you delete it, also if the page is closed. A note without a password has no copy. Turn the setting off if you don't want any, it deletes the copies.
