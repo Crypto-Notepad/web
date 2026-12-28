@@ -2,6 +2,7 @@
 @import "./editor.css";
 @import "./generator.css";
 @import "./more-menu.css";
+@import "./theme.css";
 
 /* The colors are the same as in the light and dark themes of the Windows app */
 :root {
@@ -600,7 +601,8 @@ fieldset {
     color: var(--accent-text);
 }
 
-fieldset:disabled button {
+fieldset:disabled button,
+.buttons button:disabled {
     opacity: 0.5;
 }
 

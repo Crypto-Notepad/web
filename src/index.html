@@ -210,6 +210,24 @@
 
     {{GeneratorDialog}}
 
+    <dialog id="theme-dialog" aria-labelledby="theme-title">
+        <form autocomplete="off">
+            <h2 tabindex="-1" autofocus>{{Themes}}<span id="theme-title">Colors</span></h2>
+            <label class="field">
+                <span>Name</span>
+                <input type="text" id="theme-name" {{private}}>
+            </label>
+            <p class="error" role="alert"></p>
+            <div id="theme-colors"><span></span><small>Background</small><small>Text</small></div>
+            <p id="theme-info" class="hint" role="status"></p>
+            <div class="buttons">
+                <button type="button" id="theme-delete">Delete</button>
+                <button type="button" id="theme-new">New theme</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="recent-dialog" aria-labelledby="recent-title">
         <form>
             <h2 tabindex="-1" autofocus>{{Recent}}<span id="recent-title">Recent files</span></h2>
@@ -259,11 +277,15 @@
                     <label class="option">
                         <span>Theme</span>
                         <select id="theme-select">
-                            <option value="system">Same as the device</option>
-                            <option value="light">Light</option>
-                            <option value="dark">Dark</option>
+                            <option value="system" data-standard>Same as the device</option>
+                            <option value="light" data-standard>Light</option>
+                            <option value="dark" data-standard>Dark</option>
                         </select>
                     </label>
+                    <div class="option">
+                        <span>Colors</span>
+                        <button type="button" id="theme-edit">Own theme…</button>
+                    </div>
                     <label class="option">
                         <span>Font</span>
                         <select id="editor-font"></select>

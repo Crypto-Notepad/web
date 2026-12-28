@@ -1,0 +1,117 @@
+/* Themes of the user. Every part of the page has its own background and text, theme.ts sets the colors on the parts */
+:root[data-custom-theme] :is(header, #toolbar, #update-bar, #password-bar, #find-panel, footer) {
+    background: var(--panel);
+    color: var(--text);
+}
+
+:root[data-custom-theme] :is(main, #more-menu) {
+    color: var(--text);
+}
+
+/* The fields and the buttons have the colors of the windows, also in the search panel */
+:root[data-custom-theme] #find-panel :is(input[type="text"], button:not(#find-close, .find-toggle)) {
+    color: var(--field-text);
+}
+
+:root[data-custom-theme] #find-panel ::placeholder {
+    color: color-mix(in srgb, var(--field-text) 60%, var(--field));
+}
+
+.option > button {
+    grid-column: 2;
+    width: 180px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--button);
+}
+
+@media (hover: hover) {
+    .option > button:hover {
+        background: var(--button-hover);
+    }
+}
+
+/* The window doesn't cover the page more than it is needed, because the page shows the new colors */
+#theme-dialog {
+    margin-right: 16px;
+}
+
+#theme-dialog::backdrop {
+    background: none;
+}
+
+#theme-colors {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+#theme-colors small {
+    color: var(--soft);
+    font-size: 13px;
+}
+
+.color {
+    display: flex;
+    gap: 4px;
+}
+
+.color input {
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--field);
+}
+
+.color input[type="color"] {
+    width: 38px;
+    padding: 3px;
+    cursor: pointer;
+}
+
+.color input[type="text"] {
+    width: 84px;
+    padding: 0 6px;
+    font-size: 14px;
+}
+
+.color input:disabled,
+#theme-name:disabled {
+    opacity: 0.6;
+}
+
+#theme-info {
+    min-height: 40px; /* two lines, so the buttons don't jump */
+    margin: 10px 0 0;
+}
+
+#theme-dialog .buttons {
+    position: sticky;
+    bottom: -20px;
+    margin: 10px -20px -20px;
+    padding: 10px 20px;
+    background: var(--window);
+}
+
+@media (max-width: 640px) {
+    #theme-dialog {
+        width: 100%;
+        max-width: none;
+        max-height: 62%;
+        margin: auto 0 0;
+        border-width: 1px 0 0;
+        border-radius: 8px 8px 0 0;
+    }
+
+    #theme-colors {
+        gap: 6px;
+    }
+
+    .color input[type="text"] {
+        width: 80px;
+        font-size: 16px; /* iPhone enlarges the page if it is smaller */
+        padding: 0 3px;
+    }
+}
