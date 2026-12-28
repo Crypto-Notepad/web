@@ -687,6 +687,30 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('sets of icons have every icon of the page, and are remembered', async () => {
+            const page = await openApp();
+            const getIcons = () => page.evaluate(() => [...document.querySelectorAll('svg')].map((icon) => `${icon.getAttribute('data-icon')} ${icon.getAttribute('viewBox')} ${icon.firstElementChild!.getAttribute('d')}`));
+            const standard = await getIcons();
+            assert.ok(standard.length > 30);
+            const seen = [standard];
+            await page.click('#settings-button');
+            for (const set of ['line', 'tabler']) {
+                await page.selectOption('#icons-select', set);
+                const icons = await getIcons();
+                seen.forEach((other) => icons.forEach((icon, i) => assert.notEqual(icon, other[i], `${set} is not complete`)));
+                assert.ok(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>('#toolbar button:not([hidden]) path')].filter((path) => path.closest('button')!.offsetParent).every((path) => path.getBBox().width > 5)), set);
+                seen.push(icons);
+            }
+            await page.reload();
+            assert.deepEqual(await getIcons(), seen[2]);
+            await page.click('#settings-button');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.documentElement.dataset.icons === 'color');
+            assert.deepEqual(await getIcons(), standard);
+            await close(page);
+        });
+
         /** Puts the text in the editor as if it was typed, without the focus in it */
         async function setText(page: Page, value: string, selection = 0) {
             await page.evaluate(([value, selection]) => {
@@ -1022,6 +1046,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         /** Changes the settings of the editor in the window of the settings */
         async function setEditor(page: Page, options: EditorOptions) {
             await page.click('#settings-button');
+            await page.click('#editor-tab');
             if (options.font) {
                 await page.selectOption('#editor-font', options.font);
             }
@@ -1566,7 +1591,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Own theme…', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                general: ['Theme', 'Own theme…', 'Icons'],
+                editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
                     'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
