@@ -142,7 +142,10 @@ export async function pickSaveTarget(name: string): Promise<SaveTarget> {
     }
 }
 
-/** The browser writes to a temporary file first, so an interrupted saving can't destroy the previous content */
+/**
+ * On a computer the browser writes to a temporary file first, so an interrupted saving can't destroy the previous content.
+ * Android can't replace a file in one step, so there the file can stay empty, see keepWhileSaving
+ */
 export async function writeFile(handle: FileSystemFileHandle, content: string): Promise<void> {
     const stream = await handle.createWritable();
     try {
@@ -152,8 +155,9 @@ export async function writeFile(handle: FileSystemFileHandle, content: string): 
         throw error;
     }
     await stream.close();
-    if (await (await handle.getFile()).text() !== content) {
-        throw new Error('The saved file is different from the note. Save it again with another name.');
+    const saved = await (await handle.getFile()).text();
+    if (saved !== content) {
+        throw new Error(saved === '' ? 'The file is empty, nothing was written to it.' : 'The saved file is different from the note.');
     }
 }
 

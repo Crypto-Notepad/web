@@ -1,7 +1,7 @@
 import { startAutoLock } from './auto-lock.ts';
 import { decryptDraft, offerRestore, type RestoredNote } from './draft-restore.ts';
 import { type DraftRecord, listDrafts, removeDraft } from './draft-store.ts';
-import { adoptDraft, areChangesKept, flushDraft, forgetDraft, holdDraft, isKeeping, startDrafts, syncDrafts } from './drafts.ts';
+import { adoptDraft, areChangesKept, flushDraft, forgetDraft, holdDraft, isKeeping, keepWhileSaving, startDrafts, syncDrafts } from './drafts.ts';
 import { startClipboardClear } from './clipboard-clear.ts';
 import { run } from './crypto.ts';
 import { ask, get, getErrorText, PasswordForm, showError, showForm } from './dialogs.ts';
@@ -242,6 +242,9 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
     if (file.size > maxFileSize) {
         throw new Error('The file is larger than 50 MB.');
     }
+    if (file.size === 0 && /\.cnp$/i.test(file.name)) {
+        throw new Error(`"${file.name}" is empty, its saving was not finished.\n\nIf it was saved on this device, start the app again: it offers to restore the text if there is a copy.`);
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!isEncryptedNote(file.name, bytes)) {
         await openTextFile(file.name, bytes); // its handle is not used, so the file can never be replaced with an encrypted note
@@ -430,27 +433,44 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
 
     setState('Encrypting…');
     const text = editor.value;
-    const encrypted = await run('encrypt', text, password, keyFile?.hash ?? null);
+    const { file: encrypted, meta } = await run('encryptWithName', text, name, password, keyFile?.hash ?? null);
     let state = 'Saved';
-    try {
-        if (canSaveToSameFile) {
+    const cancel = () => {
+        if (newKey || note.password === null) {
+            forgetDraft(); // the copy has a password or a key file that is not used
+        }
+        setState('Not saved');
+        return false;
+    };
+    if (canSaveToSameFile) {
+        await keepWhileSaving(encrypted, meta);
+    }
+    for (let isRepeated = false, isSaved = !canSaveToSameFile; !isSaved; isRepeated = true) {
+        try {
             // The place is selected after the encryption, because the browser clears an existing file at once
-            handle ??= await selectTarget(name);
             if (!handle) {
-                setState('Not saved');
-                return false;
+                handle = await selectTarget(name);
+            } else if (isRepeated) {
+                await requestWriting(handle);
+            }
+            if (!handle) {
+                return cancel();
             }
             setState('Saving…');
             await writeFile(handle, encrypted);
             name = handle.name;
-        }
-    } catch (error) {
-        // The text must not be lost if the disk is full or not available
-        if (await ask(`Unable to save the file:\n${getErrorText(error)}\n\nDownload the encrypted note instead?`, 'Cancel', 'Download') !== 1) {
+            isSaved = true;
+        } catch (error) {
+            // The text must not be lost if the disk is full or not available
             setState('Not saved');
-            return false;
+            const answer = await ask(`The note is not saved:\n${getErrorText(error)}\n\nTry again, or download the encrypted note.`, 'Cancel', 'Download', 'Try again');
+            if (answer === 1) {
+                handle = null;
+                isSaved = true;
+            } else if (answer !== 2) {
+                return cancel();
+            }
         }
-        handle = null;
     }
     if (!handle) {
         let result = await download(name, encrypted);
@@ -458,8 +478,7 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
             result = await download(name, encrypted);
         }
         if (result === 'canceled' || result === 'click-needed') {
-            setState('Not saved');
-            return false;
+            return cancel();
         }
         state = result === 'downloaded' ? 'Saved to Downloads' : 'Saved';
     }

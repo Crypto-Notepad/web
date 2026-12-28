@@ -158,6 +158,13 @@ function getKeys(password: string, keyFile: KeyFile | null): Keys {
     return keys;
 }
 
+async function takeRecord(): Promise<void> {
+    if (!own) {
+        const id = host.getId() ?? crypto.randomUUID();
+        own = { id, created: Date.now(), release: (await holdDraft(id)) ?? (() => undefined) };
+    }
+}
+
 async function write(): Promise<void> {
     firstChange = 0;
     const password = host.getPassword();
@@ -183,13 +190,25 @@ async function write(): Promise<void> {
     if (host.getText() === null || !host.isChanged() || keys !== current) {
         return; // saved or locked meanwhile, so the copy must not come back
     }
-    if (!own) {
-        const id = host.getId() ?? crypto.randomUUID();
-        own = { id, created: Date.now(), release: (await holdDraft(id)) ?? (() => undefined) };
-    }
-    await putDraft({ id: own.id, created: own.created, meta: current.meta!, copy });
+    await takeRecord();
+    await putDraft({ id: own!.id, created: own!.created, meta: current.meta!, copy });
     written = text;
     hasFailed = false;
+}
+
+/**
+ * A copy for the time of saving: the page can be stopped while the user selects the place, and on Android it leaves an empty file.
+ * The next copy of the text replaces it, and it is deleted when the note has no changes any more, as the other ones
+ * @param copy The encrypted note
+ * @param meta Its encrypted name, made with the same key
+ */
+export function keepWhileSaving(copy: string, meta: string): Promise<void> {
+    return isKeeping() ? enqueue(async () => {
+        await takeRecord();
+        await putDraft({ id: own!.id, created: own!.created, meta, copy });
+        written = null;
+        hasFailed = false;
+    }) : queue;
 }
 
 /** Makes a copy at once, for the moment when the page goes to the background */
