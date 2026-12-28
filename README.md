@@ -36,6 +36,8 @@ What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
 
 ## Ways to use it
 
+Everything about them, with the warnings, is in the [wiki](https://github.com/Crypto-Notepad/web/wiki/Ways-to-use-the-app).
+
 * **Website.** [Open the app](https://crypto-notepad.github.io/web/), nothing has to be installed.
 * **One HTML file.** Download it from the [releases](https://github.com/Crypto-Notepad/web/releases) and open it from the disk.
 * **Your own copy.** [Fork](https://github.com/Crypto-Notepad/web/fork) the repository, and it will be published on your GitHub Pages:
@@ -44,6 +46,7 @@ What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
   3. Open **Actions > Build** and press **Run workflow**.
 
   Your copy changes only when you press **Sync fork**. Do it from time to time, new versions can have security fixes.
+* **Your own server.** Build the app and publish the `dist` folder through HTTPS.
 
 ### Updates
 
