@@ -1726,6 +1726,9 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 await page.click('#new-password-dialog .primary');
                 await page.waitForFunction(() => !document.querySelector<HTMLElement>('#changed-mark')!.offsetParent && !/Encrypting|Ready/.test(document.querySelector('#state')!.textContent!));
                 assert.equal(await page.evaluate(() => Reflect.get(window, 'shared') ?? null), isShared ? 'Unnamed.cnp' : null);
+                for (let i = 0; i < 20 && !isShared && downloads === 0; i++) {
+                    await page.waitForTimeout(100); // the browser tells about a download a moment later
+                }
                 assert.equal(downloads, isShared ? 0 : 1);
                 await close(page);
             }
