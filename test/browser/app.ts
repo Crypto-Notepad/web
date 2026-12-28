@@ -1335,8 +1335,12 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Font', 'Font size', 'Word Wrap', 'Right-to-Left Reading'],
-                security: ['Auto lock', 'Lock in the background', 'Hide text in the background', 'Clear the clipboard', 'The clipboard is cleared only while the page is open.', 'Keep unsaved changes'],
+                general: ['Theme', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                security: [
+                    'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
+                    'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
+                    'Restore unsaved changes', 'Keeps an encrypted copy until you save the note.'
+                ],
                 about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
@@ -1350,7 +1354,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                         const isShown = (element: Element) => (element as HTMLElement).offsetParent !== null && getComputedStyle(element).visibility === 'visible';
                         const close = dialog.querySelector('.cancel')!.getBoundingClientRect();
                         return {
-                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
+                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, label > small, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
                             selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.textContent),
                             width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, scrolled: dialog.scrollHeight - dialog.clientHeight,
                             closeShown: close.top >= 0 && close.bottom <= innerHeight,

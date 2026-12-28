@@ -3,6 +3,7 @@
 ## Unreleased
 
 * A new password is saved to the file at once
+* Clearer names and explanations in the settings
 
 ## 0.9.1-beta (2026-12-28)
 
