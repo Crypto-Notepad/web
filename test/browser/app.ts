@@ -2153,7 +2153,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#message-dialog button');
             await page.waitForSelector('#message-dialog', { state: 'hidden' });
             await page.fill('#editor', 'more text');
-            await page.click('#save-button');
+            // A reload while the download is starting is an error in Firefox
+            await Promise.all([page.waitForEvent('download'), page.click('#save-button')]);
             await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads' && !document.querySelector('#changed-mark:not([hidden])'));
             assert.equal(await page.isVisible('#message-dialog'), false, 'only once');
             await page.reload();
