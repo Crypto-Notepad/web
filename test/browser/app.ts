@@ -871,7 +871,14 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const expected = ['Ready', 'Length: 3000', `Size: ${(Buffer.byteLength(content) / 1024).toFixed(1)} KB`, 'Modified: …'];
             assert.deepEqual(await getStatus(), expected);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
-            // The same after a restart, when the note is read from the copy in the browser
+            // The same after a restart, when the note is read from the copy in the browser. The copy has to be written before it
+            await page.waitForFunction(() => new Promise<boolean>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-opened');
+                request.onsuccess = () => {
+                    const count = request.result.transaction('notes').objectStore('notes').count();
+                    count.onsuccess = () => { request.result.close(); resolve(count.result === 1); };
+                };
+            }));
             await page.reload();
             await page.waitForSelector('#lock-panel:not([hidden])');
             assert.deepEqual(await getStatus(), ['Locked']);
