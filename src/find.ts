@@ -1,6 +1,7 @@
 import { get } from './dialogs.ts';
 import { changeEvent } from './editor-settings.ts';
-import { type Box, TextMeasurer } from './measure.ts';
+import { replaceText } from './history.ts';
+import { type Box, scrollToBoxes, TextMeasurer } from './measure.ts';
 import { count, find, isMatch, replaceAll, type SearchOptions } from './search.ts';
 
 /**
@@ -283,28 +284,9 @@ function drawMarks(): void {
     marks.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
 }
 
-/** Scrolls the text so that the match can be seen even if the focus is in the panel, if it is not seen yet */
+/** Scrolls the text so that the match can be seen */
 function revealBoxes(editor: HTMLTextAreaElement, boxes: Box[]): void {
-    if (boxes.length > 0) {
-        const top = boxes[0].top;
-        const bottom = boxes[boxes.length - 1].bottom;
-        const margin = Math.min(editor.clientHeight / 6, 40);
-        if (top < editor.scrollTop + margin || bottom > editor.scrollTop + editor.clientHeight - margin) {
-            // In the middle if the match fits, otherwise its start is at the top
-            editor.scrollTop = Math.max(0, bottom - top < editor.clientHeight - 2 * margin ? top - (editor.clientHeight - (bottom - top)) / 2 : top - margin);
-        }
-        // Without word wrap the line can be wider than the field. The text starts at the right in the reading from right to left, where the scroll is below zero
-        if (editor.scrollWidth > editor.clientWidth) {
-            const left = Math.min(...boxes.map((box) => box.left));
-            const right = Math.max(...boxes.map((box) => box.right));
-            const sideMargin = Math.min(editor.clientWidth / 6, 40);
-            if (left < editor.scrollLeft + sideMargin || right > editor.scrollLeft + editor.clientWidth - sideMargin) {
-                const fits = right - left < editor.clientWidth - 2 * sideMargin;
-                const isRightToLeft = getComputedStyle(editor).direction === 'rtl';
-                editor.scrollLeft = fits ? (left + right - editor.clientWidth) / 2 : isRightToLeft ? right - editor.clientWidth + sideMargin : left - sideMargin;
-            }
-        }
-    }
+    scrollToBoxes(editor, boxes);
     scrolledTo = { top: editor.scrollTop, left: editor.scrollLeft };
 }
 
@@ -352,87 +334,6 @@ function findText(backward: boolean): boolean {
     return true;
 }
 
-/** A big replacement that is made without the commands of the browser, which are too slow for it. Undo and Redo of such a replacement are made here */
-interface Rewrite {
-    before: string;
-    after: string;
-    caret: number;
-}
-
-const rewrites = new WeakMap<HTMLTextAreaElement, Rewrite>();
-const maxNativeLength = 100_000;
-const maxNativeLines = 300;
-
-function setWholeText(editor: HTMLTextAreaElement, text: string, caret: number): void {
-    const { scrollTop } = editor;
-    editor.value = text;
-    editor.setSelectionRange(caret, caret);
-    editor.scrollTop = scrollTop;
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-/** Undoes or redoes a big replacement, if the text is as it was after it. Returns false if the browser has to do it */
-export function restoreText(editor: HTMLTextAreaElement, undo: boolean): boolean {
-    const rewrite = rewrites.get(editor);
-    if (!rewrite || editor.value !== (undo ? rewrite.after : rewrite.before)) {
-        return false;
-    }
-    setWholeText(editor, undo ? rewrite.before : rewrite.after, rewrite.caret);
-    return true;
-}
-
-// The browser can't be asked: it has no history for the text that was replaced, and the history of the other fields can be used instead
-function handleHistory(event: Event): void {
-    const editor = event.currentTarget as HTMLTextAreaElement;
-    if (editor.readOnly) {
-        return;
-    }
-    let isUndo: boolean | null = null;
-    if (event instanceof InputEvent && event.type === 'beforeinput') {
-        isUndo = event.inputType === 'historyUndo' ? true : event.inputType === 'historyRedo' ? false : null;
-    } else if (event instanceof KeyboardEvent && !event.altKey && (event.ctrlKey || event.metaKey)) {
-        const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace('Key', '').toLowerCase();
-        isUndo = letter === 'z' ? !event.shiftKey : letter === 'y' && event.ctrlKey ? false : null;
-    }
-    if (isUndo !== null && restoreText(editor, isUndo)) {
-        event.preventDefault();
-    }
-}
-
-function countLines(text: string): number {
-    let lines = 0;
-    for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) {
-        lines++;
-    }
-    return lines;
-}
-
-/** Writes the text, so that Undo can restore the old text */
-function writeText(editor: HTMLTextAreaElement, start: number, end: number, text: string): void {
-    const before = editor.value;
-    const after = before.slice(0, start) + text + before.slice(end);
-    if (text.length > maxNativeLength || countLines(text) > maxNativeLines) {
-        if (!rewrites.has(editor)) {
-            editor.addEventListener('beforeinput', handleHistory);
-            editor.addEventListener('keydown', handleHistory);
-        }
-        rewrites.set(editor, { before, after, caret: editor.selectionStart });
-        setWholeText(editor, after, start + text.length);
-        return;
-    }
-    const active = document.activeElement;
-    editor.focus({ preventScroll: true }); // the command works only in the field with the focus
-    editor.setSelectionRange(start, end);
-    const done = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text);
-    if (!done || editor.value !== after) {
-        // A browser that can't do it: the text is replaced, but can't be restored with Undo
-        setWholeText(editor, after, start + text.length);
-    }
-    if (active instanceof HTMLElement && active !== editor) {
-        active.focus({ preventScroll: true });
-    }
-}
-
 function replaceOne(event?: Event): void {
     if (!canReplace() || !session) {
         return;
@@ -444,7 +345,7 @@ function replaceOne(event?: Event): void {
         return;
     }
     const { selectionStart: start, selectionEnd: end } = editor;
-    const replaced = isMatch(editor.value, query, start, end, getOptions()) && (writeText(editor, start, end, replaceInput.value), true);
+    const replaced = isMatch(editor.value, query, start, end, getOptions()) && (replaceText(editor, start, end, replaceInput.value), true);
     const hasNext = findText(false);
     if (replaced && !hasNext) {
         message = 'No more matches';
@@ -471,10 +372,8 @@ function replaceEverything(): void {
     session.layer.hidden = true;
     wrapNote = '';
     if (result) {
-        const caret = editor.selectionStart;
-        writeText(editor, result.start, result.end, result.text);
-        const position = Math.min(caret, editor.value.length);
-        editor.setSelectionRange(position, position);
+        const length = editor.value.length - (result.end - result.start) + result.text.length;
+        replaceText(editor, result.start, result.end, result.text, Math.min(editor.selectionStart, length));
     }
     message = result ? `Replaced: ${result.count}` : '';
     showStatus();

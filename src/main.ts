@@ -12,6 +12,7 @@ import { canSaveToSameFile, download, getDroppedFile, isAccessAllowed, type Open
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
+import { insertText, startHistory } from './history.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startSettings } from './settings.ts';
@@ -86,7 +87,7 @@ function createNote(): Note {
     return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', needsSalt: false, textFileName: null };
 }
 
-/** A new element for every note, because the old one remembers its text for Undo */
+/** A new element for every note, so nothing of the old one is left, and Undo can't restore it */
 function createEditor(text: string): HTMLTextAreaElement {
     const element = document.createElement('textarea');
     element.id = 'editor';
@@ -99,11 +100,12 @@ function createEditor(text: string): HTMLTextAreaElement {
     element.setAttribute('data-gramm', 'false');
     element.setAttribute('data-lt-active', 'false');
     element.value = text;
+    startHistory(element); // before the other handlers of the changes
     element.addEventListener('input', update);
     element.addEventListener('keydown', (event) => {
         if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !element.readOnly) {
             event.preventDefault();
-            document.execCommand('insertText', false, '\t'); // unlike the other ways, it can be undone
+            insertText(element, '\t');
         }
     });
     document.querySelector('#editor')?.remove();
