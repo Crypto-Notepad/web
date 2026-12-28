@@ -771,7 +771,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
-        const getToolbar = (page: Page) => page.evaluate(() => ['#toolbar > button', '#more-menu button'].map((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => !button.hidden).map((button) => button.id.replace('-button', '')).join()));
+        const getToolbar = (page: Page) => page.evaluate(() => ['#toolbar > button', '#more-menu button'].map((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => !button.hidden && !button.hasAttribute('data-off')).map((button) => button.id.replace('-button', '')).join()));
         const openToolbarSettings = async (page: Page) => {
             await page.click('#settings-button');
             await page.click('#toolbar-edit');
@@ -788,7 +788,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             for (const name of ['password', 'generator', 'export', 'undo', 'redo', 'date', 'new']) {
                 await row(name).locator('input').uncheck();
             }
-            assert.deepEqual(await getToolbar(page), ['open,save,save-as,read-only,lock,find,more,settings', 'new,password,generator,export,undo,redo,date']);
+            assert.deepEqual(await getToolbar(page), ['open,save,save-as,read-only,lock,find,settings', ''], 'the ones that are off are not in the menu');
             // With the keys, and the focus stays on the row
             await row('find').locator('.handle').focus();
             for (let i = 0; i < 20; i++) {
@@ -804,7 +804,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.mouse.move(handle.x + 10, 1, { steps: 5 });
             await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'read-only');
             await page.mouse.up();
-            const own = ['read-only,find,open,save,save-as,lock,more,settings', 'new,password,generator,export,undo,redo,date'];
+            const own = ['read-only,find,open,save,save-as,lock,settings', ''];
             assert.deepEqual(await getToolbar(page), own);
             await page.click('#toolbar-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]');
@@ -812,19 +812,34 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.deepEqual(await getToolbar(page), own, 'remembered');
             await page.click('#read-only-button');
             assert.equal(await page.isVisible('#read-only-tag'), true, 'the commands work');
-            await page.click('#more-button');
-            await page.click('#generator-button');
-            await page.click('#generator-dialog .cancel');
+            await page.keyboard.press('ControlOrMeta+p');
+            await page.click('#generator-dialog .cancel'); // the hotkeys of hidden commands work
             // The last ones don't fit in a narrow window
+            await openToolbarSettings(page);
+            for (const name of ['generator', 'export', 'undo']) {
+                await row(name).locator('input').check();
+            }
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.click('#settings-dialog .cancel');
             await page.setViewportSize({ width: 660, height: 800 });
             await page.waitForFunction(() => document.querySelector('#more-menu #lock-button'));
             const [toolbar, menu] = await getToolbar(page);
             assert.ok(toolbar!.startsWith('read-only,find,open') && toolbar!.endsWith(',more,settings'), toolbar);
-            assert.ok(menu!.startsWith('new,password') && menu!.endsWith(',lock'), menu);
+            assert.ok(menu!.endsWith(',lock') && !/password|redo|new/.test(menu!), menu);
+            await page.click('#more-button');
+            assert.equal(await page.isVisible('#lock-button'), true);
+            assert.equal(await page.isVisible('#new-button'), false);
+            await page.keyboard.press('Escape');
             await page.setViewportSize({ width: 1980, height: 800 });
             await openToolbarSettings(page);
             await page.click('#toolbar-reset');
             assert.deepEqual(await getToolbar(page), standard);
+            assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-commands')), null);
+            // The setting of 0.9.3-beta, where the commands that were off stayed in the menu
+            await page.evaluate(() => localStorage.setItem('crypto-notepad-toolbar', '-new,open,save,-recent,-save-as,-password,-generator,-export,-undo,-redo,-date,-read-only,find,lock'));
+            await page.reload();
+            assert.deepEqual(await getToolbar(page), ['open,save,find,lock,new,save-as,password,generator,export,undo,redo,date,read-only,settings', '']);
             assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-toolbar')), null);
             await close(page);
         });
@@ -833,7 +848,6 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 }, hasTouch: true });
             const session = await page.context().newCDPSession(page);
             await openToolbarSettings(page);
-            await page.locator('[data-name="undo"] input').check();
             await page.locator('[data-name="undo"] .handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
             const box = (await page.locator('[data-name="undo"] .handle').boundingBox())!;
             const touch = (type: string, y?: number) => session.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: y === undefined ? [] : [{ x: box.x + 15, y }] });
@@ -846,10 +860,11 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'undo');
             await touch('touchEnd');
             assert.deepEqual(await getToolbar(page), ['undo,new,open,save,lock,find,more,settings', 'save-as,password,generator,export,redo,date,read-only']);
-            // There is no place for one more
-            await page.locator('[data-name="redo"] input').check();
-            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,redo,lock,more,settings', 'save-as,password,generator,export,date,read-only,find']);
-            assert.ok(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar > button')].every((button) => button.offsetWidth >= 44)));
+            for (const name of ['find', 'redo']) {
+                await page.locator(`[data-name="${name}"] input`).uncheck();
+            }
+            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,lock,save-as,more,settings', 'password,generator,export,date,read-only']);
+            assert.ok(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar > button:not([hidden])')].every((button) => button.offsetWidth >= 44)));
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
             await close(page);
         });
