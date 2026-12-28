@@ -1059,6 +1059,39 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('Read-Only, Word Wrap and the timer of the clipboard in the status bar', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
+            await page.evaluate(() => { localStorage.setItem('crypto-notepad-clipboard-clear', '10'); });
+            await page.reload();
+            await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => undefined } }); });
+            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > span')].filter((item) => item.offsetParent).map((item) => item.textContent!));
+            await openToolbarSettings(page);
+            for (const name of ['readonly', 'wrap', 'clipboard']) {
+                assert.equal(await page.isChecked(`#show-${name}`), false);
+                await page.check(`#show-${name}`);
+            }
+            assert.deepEqual(await getStatus(), ['Length: 0', 'Lines: 1', 'Word Wrap']);
+            await page.check('[data-name="copy"] input');
+            await page.check('[data-name="word-wrap"] input');
+            await page.check('[data-name="clear-clipboard"] input');
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.click('#settings-dialog .cancel');
+            await useMenu(page, 'word-wrap-button');
+            await useMenu(page, 'read-only-button');
+            assert.deepEqual(await getStatus(), ['Length: 0', 'Lines: 1', 'Read-Only']);
+            await useMenu(page, 'read-only-button');
+            await page.fill('#editor', 'text');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.select());
+            await useMenu(page, 'copy-button');
+            await page.waitForFunction(() => document.querySelector('#clipboard')!.textContent === 'Clipboard: 10 s');
+            await page.waitForFunction(() => document.querySelector('#clipboard')!.textContent === 'Clipboard: 8 s');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+            await useMenu(page, 'clear-clipboard-button');
+            await page.waitForFunction(() => document.querySelector<HTMLElement>('#clipboard')!.hidden);
+            await close(page);
+        });
+
         /** Puts the text in the editor as if it was typed, without the focus in it */
         async function setText(page: Page, value: string, selection = 0) {
             await page.evaluate(([value, selection]) => {

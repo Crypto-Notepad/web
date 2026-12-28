@@ -1,4 +1,7 @@
+import { getClipboardTime, watchClipboard } from './clipboard-clear.ts';
 import { get } from './dialogs.ts';
+import { isReadOnly } from './editor-commands.ts';
+import { changeEvent } from './editor-settings.ts';
 import { formatItems, formatSize, parseItems } from './panel-items.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, save } from './storage.ts';
@@ -11,13 +14,14 @@ export interface StatusInfo {
     modified: number | null;
 }
 
-const standard = 'length,lines,-size,-modified';
+const standard = 'length,lines,-size,-modified,-readonly,-wrap,-clipboard';
 const names = standard.split(',').map((name) => name.replace('-', ''));
 
 let shown = new Set<string>();
 let info: StatusInfo | null = null;
 /** Counting the bytes of a big file on every key is slow */
 let measured = { content: '', size: 0 };
+let timer = 0;
 
 function getSize(content: string): number {
     if (content !== measured.content) {
@@ -30,17 +34,34 @@ function getValue(name: string, { text, content, modified }: StatusInfo): string
     switch (name) {
         case 'length': return `Length: ${text.length}`;
         case 'lines': return `Lines: ${text.split('\n').length}`;
+        case 'readonly': return isReadOnly() ? 'Read-Only' : null;
+        case 'wrap': return document.documentElement.dataset.wrap === 'on' ? 'Word Wrap' : null;
         case 'size': return content === null ? null : `Size: ${formatSize(getSize(content))}`;
         default: return content === null || modified === null ? null : `Modified: ${new Date(modified).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`;
     }
 }
 
+function showItem(name: string, value: string | null): void {
+    const element = get(`#${name}`);
+    element.hidden = value === null;
+    element.textContent = value;
+}
+
+/** Also while the note is locked, because the text is still copied */
+function showClipboard(): void {
+    clearTimeout(timer);
+    const seconds = shown.has('clipboard') ? getClipboardTime() : null;
+    showItem('clipboard', seconds === null ? null : `Clipboard: ${seconds} s`);
+    if (seconds) {
+        timer = window.setTimeout(showClipboard, 1000);
+    }
+}
+
 function show(): void {
     for (const name of names) {
-        const element = get(`#${name}`);
-        const value = info && shown.has(name) ? getValue(name, info) : null;
-        element.hidden = value === null;
-        element.textContent = value;
+        if (name !== 'clipboard') {
+            showItem(name, info && shown.has(name) ? getValue(name, info) : null);
+        }
     }
 }
 
@@ -56,10 +77,11 @@ export function startStatusBar(): void {
     new ResizeObserver(() => document.documentElement.style.setProperty('--footer', `${footer.offsetHeight}px`)).observe(footer);
     const read = () => {
         shown = new Set(parseItems(load('status-bar') ?? standard, names).filter(({ isShown }) => isShown).map(({ name }) => name));
-        // Two more items don't fit in one line of a phone
-        footer.classList.toggle('long', shown.has('size') || shown.has('modified'));
+        // More items than the standard ones don't fit in one line of a phone
+        footer.classList.toggle('long', names.slice(2).some((name) => shown.has(name)));
         checkboxes.forEach((checkbox, i) => { checkbox.checked = shown.has(names[i]!); });
         show();
+        showClipboard();
     };
     for (const checkbox of checkboxes) {
         checkbox.addEventListener('change', () => {
@@ -67,6 +89,8 @@ export function startStatusBar(): void {
             read();
         });
     }
+    watchClipboard(showClipboard);
+    document.addEventListener(changeEvent, show); // word wrap
     registerSettings({ names: ['status-bar'], show: read });
     addEventListener('storage', (event) => {
         if (event.key === 'crypto-notepad-status-bar') {
