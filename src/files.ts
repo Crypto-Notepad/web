@@ -1,4 +1,5 @@
 // Chrome and Edge can save changes to the same file. In other browsers a saved file is downloaded
+import { getDevice, isIos } from './device.ts';
 import { duringSystemDialog } from './system-dialog.ts';
 
 export interface OpenedFile {
@@ -131,8 +132,9 @@ export type DownloadResult = 'downloaded' | 'shared' | 'canceled' | 'click-neede
 /** The type of a note is not a text, so that a phone doesn't add .txt to its name */
 export async function download(name: string, content: string, type = 'application/octet-stream'): Promise<DownloadResult> {
     const file = new File([content], name, { type });
-    // An installed app on iPhone can't download files, but it can pass them to "Save to Files"
-    if (navigator.standalone === true && navigator.canShare?.({ files: [file] })) {
+    // An installed app on iPhone can't download files, but it can pass them to "Save to Files".
+    // An app that is made by Safari on a Mac is `standalone` too, but it downloads files, and there is no such command in its menu
+    if (navigator.standalone === true && isIos(getDevice()) && navigator.canShare?.({ files: [file] })) {
         try {
             await duringSystemDialog(() => navigator.share({ files: [file] }));
             return 'shared';

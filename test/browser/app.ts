@@ -1543,6 +1543,32 @@ export function testApp(engine: BrowserType): void {
             await close(standalone);
         });
 
+        test('an installed app shares the saved note only on iPhone, and downloads it on a Mac', async () => {
+            const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+            for (const [userAgent, isShared] of [[mac, false], [iPhone, true]] as const) {
+                const page = await openApp(server.url, { userAgent });
+                await page.context().addInitScript(() => {
+                    Object.defineProperty(navigator, 'standalone', { value: true });
+                    Object.defineProperty(navigator, 'platform', { value: /Macintosh/.test(navigator.userAgent) ? 'MacIntel' : 'iPhone' });
+                    Object.defineProperty(navigator, 'maxTouchPoints', { value: /Macintosh/.test(navigator.userAgent) ? 0 : 5 });
+                    Object.defineProperty(navigator, 'canShare', { value: () => true });
+                    Object.defineProperty(navigator, 'share', { value: async (data: ShareData) => { Reflect.set(window, 'shared', data.files![0]!.name); } });
+                });
+                await page.reload();
+                let downloads = 0;
+                page.on('download', () => { downloads++; });
+                await page.fill('#editor', 'text');
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', 'password');
+                await page.fill('#new-password-dialog [name=confirmation]', 'password');
+                await page.click('#new-password-dialog .primary');
+                await page.waitForFunction(() => !document.querySelector<HTMLElement>('#changed-mark')!.offsetParent && !/Encrypting|Ready/.test(document.querySelector('#state')!.textContent!));
+                assert.equal(await page.evaluate(() => Reflect.get(window, 'shared') ?? null), isShared ? 'Unnamed.cnp' : null);
+                assert.equal(downloads, isShared ? 0 : 1);
+                await close(page);
+            }
+        });
+
         test('shortcuts of the icon create a note and open a file, and work offline', async () => {
             const ownServer = await startServer();
             ownServers.push(ownServer);

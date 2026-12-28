@@ -3,6 +3,7 @@
 ## Unreleased
 
 * The **More** menu fits in a low window and on a phone in landscape orientation
+* A note can be saved in the app that is made by Safari on a Mac. It showed the sharing menu, where files can't be saved
 
 ## 0.9.0-beta (2026-12-28)
 
