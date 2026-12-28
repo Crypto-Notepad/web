@@ -1283,6 +1283,22 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        test('all commands of the More menu can be pressed in a low window', async () => {
+            for (const [width, height, options] of [[645, 420, {}], [645, 300, {}], [645, 180, {}], [667, 375, { hasTouch: true }], [568, 320, { hasTouch: true }], [320, 480, { hasTouch: true }], [320, 300, { hasTouch: true }]] as const) {
+                const page = await openApp(server.url, { ...options, viewport: { width, height } });
+                await page.click('#more-button');
+                const getBox = () => page.evaluate(() => document.querySelector('#more-menu')!.getBoundingClientRect().toJSON());
+                const isInside = (box: DOMRect, width: number, height: number) => box.left >= 0 && box.right <= width && box.bottom <= height;
+                assert.ok(isInside(await getBox(), width, height), `${width}x${height}: ${JSON.stringify(await getBox())}`);
+                assert.equal(await page.evaluate(() => document.querySelector('#more-menu')!.scrollWidth <= document.querySelector('#more-menu')!.clientWidth), true);
+                await page.setViewportSize({ width, height: height - 40 }); // the opened menu gets the new size
+                await page.waitForFunction((height) => document.querySelector('#more-menu')!.getBoundingClientRect().bottom <= height, height - 40);
+                await page.click('#read-only-button');
+                assert.equal(await page.isVisible('#read-only-tag'), true);
+                await close(page);
+            }
+        });
+
         test('keeps iPhone from enlarging the page for small text, but not a page that is enlarged by the user', async () => {
             const getViewport = (page: Page) => page.getAttribute('meta[name=viewport]', 'content');
             const normal = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';

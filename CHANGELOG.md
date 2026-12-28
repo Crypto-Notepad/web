@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* The **More** menu fits in a low window and on a phone in landscape orientation
+
 ## 0.9.0-beta (2026-12-28)
 
 * Unsaved changes are kept in an encrypted copy if the page is closed
