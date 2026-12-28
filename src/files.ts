@@ -18,7 +18,7 @@ declare global {
         showSaveFilePicker?(options?: PickerOptions): Promise<FileSystemFileHandle>;
     }
     interface FileSystemFileHandle {
-        requestPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>;
+        requestPermission?(options: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
         remove?(): Promise<void>;
     }
     interface DataTransferItem {
@@ -64,7 +64,24 @@ export async function pickFile(): Promise<OpenedFile | null> {
     return file && { file, handle: null };
 }
 
-/** For a key file too, so any file can be selected */
+/** Any file, with the access to it, if the browser can give it */
+export async function pickKeyFile(): Promise<OpenedFile | null> {
+    if (!canSaveToSameFile) {
+        const file = await pickAnyFile();
+        return file && { file, handle: null };
+    }
+    try {
+        const handle = (await duringSystemDialog(() => window.showOpenFilePicker!()))[0]!;
+        return { file: await handle.getFile(), handle };
+    } catch (error) {
+        if (isCanceled(error)) {
+            return null;
+        }
+        throw error;
+    }
+}
+
+/** For a file with settings, and for the browsers that can't give the access to a file */
 export function pickAnyFile(): Promise<File | null> {
     return duringSystemDialog(() => new Promise((resolve) => {
         const input = document.createElement('input');

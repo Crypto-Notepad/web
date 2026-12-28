@@ -6,6 +6,7 @@
 * Tab width, left padding, and opening links in the text with Ctrl+Click
 * The status bar can show Read-Only, Word Wrap and the time until the clipboard is cleared
 * The installed app has the hotkeys of the Windows app: Ctrl+N, Ctrl+L, F1 and others
+* The last key file can be remembered in Chrome and Edge, off by default
 * **Open the last note at startup** is a setting now, off by default as on Windows
 * Commands that are turned off are hidden everywhere, also in the More menu
 * On a phone the changes of the status bar are seen at once

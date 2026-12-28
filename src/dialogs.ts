@@ -1,5 +1,7 @@
-import { pickAnyFile } from './files.ts';
+import { pickAnyFile, pickKeyFile } from './files.ts';
 import { type KeyFile, readKeyFile } from './key-file.ts';
+import { getKeptKeyFile, isKeyFileKept, keepKeyFile, type KeptKeyFile } from './key-file-memory.ts';
+import { duringSystemDialog } from './system-dialog.ts';
 
 export function get<Type extends HTMLElement = HTMLElement>(selector: string, parent: ParentNode = document): Type {
     const element = parent.querySelector<Type>(selector);
@@ -18,6 +20,8 @@ export class PasswordForm {
     readonly form: HTMLFormElement;
     private readonly keyFileInput: HTMLInputElement | null;
     private selectedKeyFile: KeyFile | null = null;
+    /** It is shown as selected, but it is read only when the user presses the button, because the browser can ask about the access */
+    private keptKeyFile: KeptKeyFile | null = null;
 
     constructor(form: HTMLFormElement) {
         this.form = form;
@@ -41,10 +45,48 @@ export class PasswordForm {
 
     set keyFile(value: KeyFile | null) {
         this.selectedKeyFile = value;
+        this.keptKeyFile = null;
+        this.showKeyFile(value?.name ?? null);
+    }
+
+    private showKeyFile(name: string | null): void {
         if (this.keyFileInput) {
-            this.keyFileInput.value = value?.name ?? '';
-            get<HTMLButtonElement>('.clear-key-file', this.form).hidden = value === null;
+            this.keyFileInput.value = name ?? '';
+            get<HTMLButtonElement>('.clear-key-file', this.form).hidden = name === null;
         }
+    }
+
+    /** Shows the last key file, if the user has turned it on. For the notes that need a key file */
+    async suggestKeyFile(): Promise<void> {
+        const kept = await getKeptKeyFile();
+        if (kept && !this.selectedKeyFile && !this.isBusy) {
+            this.keptKeyFile = kept;
+            this.showKeyFile(kept.name);
+        }
+    }
+
+    /** The selected or the last key file. Must be called right after a click */
+    async readKeyFile(): Promise<KeyFile | null> {
+        const kept = this.keptKeyFile;
+        if (!kept) {
+            return this.selectedKeyFile;
+        }
+        let permission: PermissionState | undefined;
+        try {
+            permission = await duringSystemDialog(async () => kept.handle.requestPermission?.({ mode: 'read' }));
+        } catch {
+            throw new Error('Press the button again to use the key file.'); // too much time has passed since the click
+        }
+        try {
+            if (permission !== undefined && permission !== 'granted') {
+                throw new Error('The access is not allowed.');
+            }
+            this.keyFile = await readKeyFile(await kept.handle.getFile());
+        } catch (error) {
+            this.keyFile = null;
+            throw new Error(`Unable to read the key file "${kept.name}", select it again.\n${getErrorText(error)}`);
+        }
+        return this.selectedKeyFile;
     }
 
     /** Runs the action, shows its error in the form. Returns undefined after an error */
@@ -96,9 +138,15 @@ export class PasswordForm {
     }
 
     private async selectKeyFile(): Promise<void> {
-        const file = await pickAnyFile();
+        const picked = isKeyFileKept() ? await pickKeyFile() : { file: await pickAnyFile(), handle: null };
+        const file = picked?.file;
         if (file) {
-            await this.submit(async () => { this.keyFile = await readKeyFile(file); });
+            await this.submit(async () => {
+                this.keyFile = await readKeyFile(file);
+                if (picked.handle) {
+                    keepKeyFile(picked.handle);
+                }
+            });
         }
     }
 }
