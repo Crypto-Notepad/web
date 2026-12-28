@@ -249,8 +249,21 @@ export function testOpened(engine: BrowserType): void {
             await waitForLocked(a, 'a.cnp');
             await waitForLocked(b, 'b.cnp');
             await a.close();
+            const last = (await getRecords(b)).find(({ name }) => name === 'b.cnp')!.id;
             await b.close();
-            const c = await newPage(context);
+            const slow = await newPage(context, '?action=new');
+            // Browsers can finish the work of a closed page a moment later, so its note is still held, and it was the last one
+            await slow.evaluate((id) => {
+                localStorage.setItem('crypto-notepad-position', JSON.stringify({ id, start: 0, end: 0, top: 0 }));
+                return new Promise<void>((resolve) => void navigator.locks.request(`crypto-notepad-note-${id}`, () => {
+                    resolve();
+                    return new Promise((release) => addEventListener('storage', () => setTimeout(release, 200), { once: true }));
+                }));
+            }, last);
+            const c = await context.newPage();
+            c.on('pageerror', (error) => problems.push(error.message));
+            await c.addInitScript(() => localStorage.setItem('test-started', 'yes'));
+            await c.goto(server.url);
             await waitForLocked(c, 'b.cnp'); // the last one
             await unlock(c, 'text b');
             const d = await newPage(context, '?action=new');

@@ -168,17 +168,16 @@ export async function claimOpened(): Promise<OpenedRecord | null> {
     const tabId = getTabId();
     const lastId = loadPosition()?.id;
     const records = tabId === '' ? [] : await store.list().catch(() => []);
-    if (tabId) {
-        const record = records.find(({ id }) => id === tabId);
-        // The page before the reload can hold the note a moment longer. In a copy of the tab it is held all the time
-        for (let attempt = 0; record && attempt < 10; attempt++) {
-            if (await take(record)) {
-                return record;
-            }
-            await new Promise((resolve) => setTimeout(resolve, 50));
+    // The page that is closed or reloaded can hold its note a moment longer. In a copy of the tab it is held all the time
+    const expected = records.find(({ id }) => id === (tabId ?? lastId));
+    for (let attempt = 0; expected && attempt < 10; attempt++) {
+        if (await take(expected)) {
+            return expected;
         }
-    } else {
-        records.sort((a, b) => Number(b.id === lastId) - Number(a.id === lastId) || b.used - a.used);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (tabId === null) {
+        records.sort((a, b) => b.used - a.used);
         for (const record of records) {
             if (await take(record)) {
                 return record;
