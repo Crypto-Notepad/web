@@ -29,7 +29,7 @@
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * In Chrome and Edge on a computer the installed app opens `.cnp` files with a double click, and there is a list of recent files (off by default)
-* Light and dark themes, or up to three with your own colors. Computers and phones
+* Light and dark themes, or up to three with your own colors, and three sets of icons. Computers and phones
 * Settings of the editor: font, text size, word wrap, right-to-left reading. Undo, Redo, Insert Date Time and Read-Only for phones too
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
@@ -62,4 +62,4 @@ Found a bug or have an idea? Create an [issue](https://github.com/Crypto-Notepad
 
 * [hash-wasm](https://github.com/Daninet/hash-wasm) for Argon2id
 * [EFF](https://www.eff.org/dice) for the word list of the passphrases
-* [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+* [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) and [Tabler Icons](https://github.com/tabler/tabler-icons)

@@ -46,7 +46,7 @@ const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) 
     return [name, { size, path: path.join(' ') }];
 }));
 const icon = (name, classes = '') =>
-    `<svg class="${[colors[name], classes].filter(Boolean).join(' ')}" viewBox="0 0 ${outlines[name].size} ${outlines[name].size}" width="20" height="20" aria-hidden="true"><path d="${outlines[name].path}"/></svg>`;
+    `<svg data-icon="${name}" class="${[colors[name], classes].filter(Boolean).join(' ')}" viewBox="0 0 ${outlines[name].size} ${outlines[name].size}" width="20" height="20" aria-hidden="true"><path d="${outlines[name].path}"/></svg>`;
 
 const values = {
     ...Object.fromEntries(Object.keys(colors).map((name) => [name, icon(name)])),
@@ -93,7 +93,8 @@ const licenses = [
     ['EFF Long Wordlist for Passphrases, https://www.eff.org/dice', 'Copyright Electronic Frontier Foundation (EFF), https://www.eff.org/copyright\n' +
         'Licensed under the Creative Commons Attribution License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/\n' +
         'The list is used without changes, as a file with one word in a line.'],
-    ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')]
+    ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')],
+    ['Tabler Icons, https://github.com/tabler/tabler-icons', read('icon-sets.txt').split('\n').filter((line) => line.startsWith('#')).slice(4).map((line) => line.slice(2)).join('\n')]
 ].map(([name, text]) => `${name}\n\n${text.trim()}`).join('\n\n\n').replaceAll('--', '- -');
 
 const js = await bundleMain(false);

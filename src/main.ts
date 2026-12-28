@@ -13,6 +13,7 @@ import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
 import { insertText, startHistory } from './history.ts';
+import { startIconSets } from './icon-sets.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startRecent, syncRecent } from './recent.ts';
@@ -803,6 +804,7 @@ function start(): void {
         return;
     }
     startTheme();
+    startIconSets();
     addEventListeners();
     startGenerator(() => !isBusy);
     startMoreMenu();

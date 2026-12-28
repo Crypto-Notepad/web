@@ -110,6 +110,19 @@ svg {
 .green { color: var(--green); }
 .gray { color: var(--gray); }
 
+/* The other sets of icons, see icon-sets.ts */
+:root[data-icons="line"] svg[data-icon] {
+    color: inherit;
+}
+
+:root[data-icons="tabler"] svg[data-icon] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 /* Title */
 header {
     display: flex;
