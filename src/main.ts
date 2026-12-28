@@ -15,7 +15,7 @@ import type { KeyFile } from './key-file.ts';
 import { insertText, startHistory } from './history.ts';
 import { startIconSets } from './icon-sets.ts';
 import { startLockSettings } from './lock-settings.ts';
-import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
+import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, deleteOldOpened, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startRecent, syncRecent } from './recent.ts';
 import { startSettings } from './settings.ts';
 import { startSettingsStore } from './settings-store.ts';
@@ -844,7 +844,9 @@ function start(): void {
         getId: getOpenedId,
         report: setState,
         saveNote: () => void runCommand('Unable to save the file:', () => save(false))
-    }).then(() => opened).then(() => isShortcut ? undefined : showOpened()).then(() => offerRestore(restoreNote));
+    }).then(() => opened).then(() => isShortcut ? undefined : showOpened())
+        .then(async () => deleteOldOpened((await listDrafts().catch(() => [])).map(({ id }) => id)))
+        .then(() => offerRestore(restoreNote));
     startInstall();
     startShortcuts({
         new: () => runCommand('Unable to create a note:', newNote),

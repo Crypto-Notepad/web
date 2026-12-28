@@ -24,10 +24,13 @@ export function testOpened(engine: BrowserType): void {
             server.close();
         });
 
-        async function newContext(useFileSystem = false): Promise<BrowserContext> {
+        async function newContext(useFileSystem = false, openLast = true): Promise<BrowserContext> {
             const context = await browser.newContext();
             context.setDefaultTimeout(10_000);
-            await context.addInitScript((useFileSystem) => {
+            await context.addInitScript(({ useFileSystem, openLast }) => {
+                if (openLast) {
+                    localStorage.getItem('crypto-notepad-open-last') ?? localStorage.setItem('crypto-notepad-open-last', 'yes');
+                }
                 for (const [name, value] of [['check-updates', 'no'], ['download-info', 'shown'], ['password-tip', 'shown']]) {
                     localStorage.getItem(`crypto-notepad-${name}`) ?? localStorage.setItem(`crypto-notepad-${name}`, value!);
                 }
@@ -49,7 +52,7 @@ export function testOpened(engine: BrowserType): void {
                     readTestFile: async () => (await (await getHandle()).getFile()).text(),
                     removeTestFile: async () => (await navigator.storage.getDirectory()).removeEntry('note.cnp')
                 });
-            }, useFileSystem);
+            }, { useFileSystem, openLast });
             return context;
         }
         async function newPage(context: BrowserContext, query = ''): Promise<Page> {
@@ -273,6 +276,43 @@ export function testOpened(engine: BrowserType): void {
             await close(context);
         });
 
+        test('the last note is not opened at startup until the user turns it on, but it stays after a reload', async () => {
+            const context = await newContext(false, false);
+            const first = await newPage(context);
+            await openNote(first);
+            await first.reload();
+            await waitForLocked(first);
+            await first.close();
+            const second = await newPage(context);
+            await assertEmpty(second);
+            assert.equal((await getRecords(second)).length, 1, 'kept, a stopped tab can need it');
+            await second.click('#settings-button');
+            await second.click('#files-tab');
+            assert.equal(await second.isChecked('#open-last'), false);
+            await second.uncheck('#keep-opened');
+            assert.equal(await second.isDisabled('#open-last'), true, 'nothing to open');
+            await second.check('#keep-opened');
+            await second.check('#open-last');
+            await second.click('#settings-dialog .cancel');
+            await openNote(second, 'second.cnp');
+            await second.close();
+            const third = await newPage(context);
+            await waitForLocked(third, 'second.cnp');
+            // A note that was closed long ago is deleted
+            await third.evaluate(() => new Promise<void>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-opened');
+                request.onsuccess = () => {
+                    const { transaction } = request.result.transaction('notes', 'readwrite').objectStore('notes').put({ id: 'old', name: 'old.cnp', content: '', handle: null, used: Date.now() - 8 * 24 * 60 * 60 * 1000 });
+                    transaction!.oncomplete = () => { request.result.close(); resolve(); };
+                };
+            }));
+            await third.evaluate(() => localStorage.setItem('crypto-notepad-open-last', 'no')); // otherwise it is opened
+            const fourth = await newPage(context);
+            const records = await waitForRecords(fourth, (records) => !records.some(({ id }) => id === 'old'));
+            assert.deepEqual(records.map(({ name }) => name), ['second.cnp']);
+            await close(context);
+        });
+
         test('the setting turns it off and deletes the kept notes', async () => {
             const context = await newContext();
             const closed = await newPage(context);
@@ -284,7 +324,7 @@ export function testOpened(engine: BrowserType): void {
             assert.equal((await getRecords(page)).length, 2);
             assert.equal(await page.isChecked('#keep-opened'), true, 'on by default');
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await page.click('#files-tab');
             await page.uncheck('#keep-opened');
             await page.click('#settings-dialog .cancel');
             await waitForRecords(page, (records) => records.length === 0);
@@ -299,7 +339,7 @@ export function testOpened(engine: BrowserType): void {
             await page.waitForTimeout(300);
             assert.deepEqual(await getRecords(page), []);
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await page.click('#files-tab');
             await page.check('#keep-opened');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
             // A file with settings turns it off in the same way, also for the notes of closed windows

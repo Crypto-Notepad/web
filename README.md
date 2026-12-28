@@ -20,7 +20,7 @@
 * AES-256 encryption with Argon2id password hashing
 * Optional key file in addition to the password
 * Unsaved changes of a note with a password are kept encrypted if the page is closed, and can be restored
-* The opened note stays after a reload or a restart: it is shown locked
+* The opened note stays after a reload or an update: it is shown locked. It can also be opened at startup (off by default)
 * Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
 * Search and replace
 * Password generator: random passwords and passphrases, the same as in the Windows app

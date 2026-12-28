@@ -273,6 +273,7 @@
                 <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">General</button>
                 <button type="button" role="tab" id="editor-tab" aria-controls="editor-settings" aria-selected="false" tabindex="-1">Editor</button>
                 <button type="button" role="tab" id="security-tab" aria-controls="security-settings" aria-selected="false" tabindex="-1">Security</button>
+                <button type="button" role="tab" id="files-tab" aria-controls="files-settings" aria-selected="false" tabindex="-1">Files</button>
                 <button type="button" role="tab" id="about-tab" aria-controls="about-settings" aria-selected="false" tabindex="-1">About</button>
             </div>
             <div class="panels">
@@ -301,11 +302,6 @@
                         <span>Toolbar</span>
                         <button type="button" id="toolbar-edit">Customize…</button>
                     </div>
-                    <label class="option" id="recent-option" hidden>
-                        <span id="recent-on-name">Recent files</span>
-                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
-                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
-                    </label>
                     <div class="option">
                         <span>Settings file</span>
                         <span class="pair">
@@ -356,6 +352,8 @@
                         <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
                         <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
                     </label>
+                </div>
+                <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
                     <label class="option">
                         <span id="keep-changes-name">Restore unsaved changes</span>
                         <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
@@ -364,9 +362,19 @@
                     <label class="option">
                         <span id="keep-opened-name">Remember the opened note</span>
                         <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
-                        <small id="keep-opened-info">Shown locked. Its name is readable.</small>
+                        <small id="keep-opened-info">Shown locked after a reload or an update. Its name is readable.</small>
+                    </label>
+                    <label class="option">
+                        <span id="open-last-name">Open the last note at startup</span>
+                        <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
+                        <small id="open-last-info">It is locked until you enter the password.</small>
                     </label>
                     <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
+                    <label class="option" id="recent-option" hidden>
+                        <span id="recent-on-name">Recent files</span>
+                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
+                    </label>
                 </div>
                 <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
                     <p id="version">Crypto Notepad Web {{version}} {{commit}}</p>
