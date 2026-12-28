@@ -10,14 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  # After merging into dev and before publishing. A pull request has only the quick checks of the build job.
   # Every browser has its own computer, so they don't slow down each other
   browser:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         name: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The browsers and the system packages for them are already here, installing them sometimes takes more than 10 minutes.
+    # The version is the same as the version of playwright in package.json
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --user 1001
     steps:
       - uses: actions/checkout@v7
 
@@ -26,8 +33,6 @@ jobs:
           node-version: 26
 
       - run: npm ci
-
-      - run: npx playwright install --with-deps ${{ matrix.name }}
 
       - run: npm run build
 
