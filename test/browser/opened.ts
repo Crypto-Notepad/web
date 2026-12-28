@@ -527,6 +527,38 @@ export function testOpened(engine: BrowserType): void {
             await close(context);
         });
 
+        test('the note is saved even if the storage of the browser does not answer or fails', { skip: engine.name() !== 'chromium' }, async () => {
+            for (const isSilent of [true, false]) {
+                const context = await newContext(true);
+                const page = await newPage(context);
+                await page.waitForTimeout(300);
+                await page.evaluate((isSilent) => {
+                    IDBDatabase.prototype.transaction = (() => {
+                        if (!isSilent) {
+                            throw new DOMException('No storage', 'UnknownError');
+                        }
+                        return { objectStore: () => ({ put: () => ({}), delete: () => ({}), getAll: () => ({}) }) };
+                    }) as any;
+                }, isSilent);
+                await page.fill('#editor', text);
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+                for (const expected of [text, 'changed']) {
+                    await page.waitForFunction(() => document.querySelector<HTMLElement>('#changed-mark')!.hidden && !document.querySelector<HTMLButtonElement>('#save-button')!.disabled);
+                    const saved = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('new.cnp')).getFile()).text());
+                    assert.equal(referenceDecrypt(saved, password, null), expected);
+                    if (expected === text) {
+                        await page.fill('#editor', 'changed');
+                        await page.click('#save-button');
+                    }
+                }
+                assert.equal(await page.isVisible('#message-dialog'), false);
+                await close(context);
+            }
+        });
+
         test('an empty file is explained', { skip: engine.name() !== 'chromium' }, async () => {
             const context = await newContext(true);
             const page = await newPage(context);
