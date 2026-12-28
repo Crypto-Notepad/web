@@ -11,9 +11,23 @@ export function startMoreMenu(): void {
     const commands = [...menu.querySelectorAll('button')]; // in the page they are in the menu
     const next = get('#lock-button');
     const phone = matchMedia('(max-width: 640px)');
+    // In a low window the menu has two columns, and if it is still too high, it can be scrolled
+    const fit = () => {
+        menu.classList.remove('wide');
+        menu.style.maxHeight = '';
+        const room = document.body.getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 6;
+        if (menu.offsetHeight > room && toolbar.clientWidth >= 456) {
+            menu.style.setProperty('--menu-rows', String(Math.ceil(menu.childElementCount / 2)));
+            menu.classList.add('wide');
+        }
+        menu.style.maxHeight = `${room}px`;
+        menu.style.setProperty('--menu-left', `${Math.max(6, Math.min(button.offsetLeft, toolbar.clientWidth - menu.offsetWidth - 6))}px`);
+    };
     const setOpen = (isOpen: boolean) => {
-        menu.style.setProperty('--menu-left', `${Math.min(button.offsetLeft, toolbar.clientWidth - 226)}px`); // the menu is 220 px wide
         menu.classList.toggle('open', isOpen);
+        if (isOpen) {
+            fit();
+        }
         button.setAttribute('aria-expanded', String(isOpen));
     };
     const arrange = () => {
@@ -40,6 +54,12 @@ export function startMoreMenu(): void {
         }
     }).observe(toolbar);
     arrange();
+    // Not the event of the window: on a phone the page gets its new height after it
+    new ResizeObserver(() => {
+        if (menu.classList.contains('open')) {
+            fit();
+        }
+    }).observe(document.body);
 
     button.addEventListener('click', () => setOpen(!menu.classList.contains('open')));
     // The command is started by its own button. A button of the toolbar closes the menu too

@@ -15,6 +15,8 @@
     flex-direction: column;
     width: 220px;
     padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--window);
@@ -25,12 +27,27 @@
     display: flex;
 }
 
+#more-menu.open.wide {
+    display: grid;
+    grid-template-rows: repeat(var(--menu-rows), auto);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    width: 440px;
+}
+
 #toolbar #more-menu button {
     position: relative;
     flex: none;
     justify-content: flex-start;
     gap: 12px;
     padding: 0 12px;
+}
+
+/* A mouse doesn't need buttons as big as a finger does */
+@media (hover: hover) and (pointer: fine) {
+    #toolbar #more-menu button {
+        height: 34px;
+    }
 }
 
 /* The names are shown, unlike on the toolbar of a phone */
@@ -42,11 +59,11 @@
 }
 
 /* The commands of the text are separated from the commands of the file */
-#more-menu #undo-button:not(:first-child) {
+#more-menu:not(.wide) #undo-button:not(:first-child) {
     margin-top: 9px;
 }
 
-#more-menu #undo-button:not(:first-child)::before {
+#more-menu:not(.wide) #undo-button:not(:first-child)::before {
     position: absolute;
     top: -5px;
     right: 0;

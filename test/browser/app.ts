@@ -1283,6 +1283,22 @@ export function testApp(engine: BrowserType): void {
             await close(page);
         });
 
+        test('all commands of the More menu can be pressed in a low window', async () => {
+            for (const [width, height, options] of [[645, 420, {}], [645, 300, {}], [645, 180, {}], [667, 375, { hasTouch: true }], [568, 320, { hasTouch: true }], [320, 480, { hasTouch: true }], [320, 300, { hasTouch: true }]] as const) {
+                const page = await openApp(server.url, { ...options, viewport: { width, height } });
+                await page.click('#more-button');
+                const getBox = () => page.evaluate(() => document.querySelector('#more-menu')!.getBoundingClientRect().toJSON());
+                const isInside = (box: DOMRect, width: number, height: number) => box.left >= 0 && box.right <= width && box.bottom <= height;
+                assert.ok(isInside(await getBox(), width, height), `${width}x${height}: ${JSON.stringify(await getBox())}`);
+                assert.equal(await page.evaluate(() => document.querySelector('#more-menu')!.scrollWidth <= document.querySelector('#more-menu')!.clientWidth), true);
+                await page.setViewportSize({ width, height: height - 40 }); // the opened menu gets the new size
+                await page.waitForFunction((height) => document.querySelector('#more-menu')!.getBoundingClientRect().bottom <= height, height - 40);
+                await page.click('#read-only-button');
+                assert.equal(await page.isVisible('#read-only-tag'), true);
+                await close(page);
+            }
+        });
+
         test('keeps iPhone from enlarging the page for small text, but not a page that is enlarged by the user', async () => {
             const getViewport = (page: Page) => page.getAttribute('meta[name=viewport]', 'content');
             const normal = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
@@ -1525,6 +1541,32 @@ export function testApp(engine: BrowserType): void {
             await standalone.click('#settings-button');
             assert.equal(await standalone.isVisible('#install'), false);
             await close(standalone);
+        });
+
+        test('an installed app shares the saved note only on iPhone, and downloads it on a Mac', async () => {
+            const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+            for (const [userAgent, isShared] of [[mac, false], [iPhone, true]] as const) {
+                const page = await openApp(server.url, { userAgent });
+                await page.context().addInitScript(() => {
+                    Object.defineProperty(navigator, 'standalone', { value: true });
+                    Object.defineProperty(navigator, 'platform', { value: /Macintosh/.test(navigator.userAgent) ? 'MacIntel' : 'iPhone' });
+                    Object.defineProperty(navigator, 'maxTouchPoints', { value: /Macintosh/.test(navigator.userAgent) ? 0 : 5 });
+                    Object.defineProperty(navigator, 'canShare', { value: () => true });
+                    Object.defineProperty(navigator, 'share', { value: async (data: ShareData) => { Reflect.set(window, 'shared', data.files![0]!.name); } });
+                });
+                await page.reload();
+                let downloads = 0;
+                page.on('download', () => { downloads++; });
+                await page.fill('#editor', 'text');
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', 'password');
+                await page.fill('#new-password-dialog [name=confirmation]', 'password');
+                await page.click('#new-password-dialog .primary');
+                await page.waitForFunction(() => !document.querySelector<HTMLElement>('#changed-mark')!.offsetParent && !/Encrypting|Ready/.test(document.querySelector('#state')!.textContent!));
+                assert.equal(await page.evaluate(() => Reflect.get(window, 'shared') ?? null), isShared ? 'Unnamed.cnp' : null);
+                assert.equal(downloads, isShared ? 0 : 1);
+                await close(page);
+            }
         });
 
         test('shortcuts of the icon create a note and open a file, and work offline', async () => {
