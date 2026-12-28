@@ -90,7 +90,7 @@ export function testOpened(engine: BrowserType): void {
             };
         }));
         async function waitForRecords(page: Page, check: (records: OpenedRecord[]) => boolean): Promise<OpenedRecord[]> {
-            for (let attempt = 0; attempt < 100; attempt++) {
+            for (let attempt = 0; attempt < 400; attempt++) { // the storage of Firefox can be very slow on GitHub
                 const records = await getRecords(page);
                 if (check(records)) {
                     return records;
