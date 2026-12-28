@@ -111,7 +111,7 @@ export function testDrafts(engine: BrowserType): void {
         }));
         /** Waits for the copy that has the text, because it is made a moment after the pause */
         async function waitForCopy(page: Page, text: string, notePassword = password, key: Uint8Array | null = null): Promise<DraftRecord> {
-            const deadline = Date.now() + 10_000;
+            const deadline = Date.now() + 30_000; // the storage of Firefox can be very slow on GitHub
             for (;;) {
                 const [record] = await getRecords(page);
                 if (record) {
@@ -126,7 +126,7 @@ export function testDrafts(engine: BrowserType): void {
             }
         }
         async function waitForNoCopy(page: Page) {
-            const deadline = Date.now() + 10_000;
+            const deadline = Date.now() + 30_000; // the storage of Firefox can be very slow on GitHub
             while ((await getRecords(page)).length > 0) {
                 assert.ok(Date.now() < deadline, 'the copy is not deleted');
                 await page.waitForTimeout(50);
@@ -332,7 +332,7 @@ export function testDrafts(engine: BrowserType): void {
             await openNote(second, 'other');
             await second.fill('#editor', `${secret} other`);
             await pause(second);
-            const deadline = Date.now() + 10_000;
+            const deadline = Date.now() + 30_000; // the storage of Firefox can be very slow on GitHub
             while ((await getRecords(second)).length < 2) {
                 assert.ok(Date.now() < deadline, 'two copies');
                 await second.waitForTimeout(50);

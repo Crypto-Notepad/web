@@ -14,7 +14,7 @@ Thanks for your help! Before starting, look at the [issues](https://github.com/C
 * Create a branch from `dev` and select `dev` as the base branch. `main` has only released versions: everything that gets there is published on the website.
 * One pull request solves one problem.
 * Issues and pull requests are filled in by the templates, they are the same in all repositories of Crypto Notepad.
-* Add a line to the first section of [CHANGELOG.md](CHANGELOG.md), if users can notice the change.
+* If users can notice the change, add a line to the section `## Unreleased` on top of [CHANGELOG.md](CHANGELOG.md). Create the section if there is none.
 
 ## Rules of the project
 
@@ -40,13 +40,13 @@ Node.js 24.7 or newer is needed.
 npm ci
 npx playwright install   # browsers for the tests
 npm run build            # makes the dist folder
-npm test                 # the file format
+npm test                 # the file format and other parts without a browser
 npm run test:browsers    # the app in Chromium, Firefox and WebKit
 ```
 
 | Folder | |
 |---|---|
-| `src` | The app. `cnp.ts` is the file format, `main.ts` is the page |
+| `src` | The app. `cnp.ts` is the file format, `old-format.ts` is the one before 2.0.0, `history.ts` is Undo and Redo, `main.ts` is the page |
 | `static` | Icons and the description of the app for installing. The icons are made from `src/icon.svg` and `src/icon-maskable.svg` |
 | `test` | Tests, and a second implementation of the format to compare with |
 | `build.mjs` | Makes `dist`: the website and one HTML file |
@@ -55,5 +55,5 @@ To see the app, serve the `dist` folder, for example with `python3 -m http.serve
 
 ## Releases
 
-1. Set the version in `package.json` and the date in the first section of `CHANGELOG.md`.
-2. Merge `dev` into `main`. When the tests pass, the website is updated and the release is created on GitHub with the HTML file and its checksum. Versions like `0.9.0-beta` are marked as pre-releases.
+1. In the branch `release/v<version>` from `dev` set the version in `package.json` and `package-lock.json`, and replace `Unreleased` in `CHANGELOG.md` with the version and the date.
+2. Merge it into `main` with a pull request. When the tests pass, the website is updated and the release is created on GitHub with the HTML file and its checksum. Versions like `0.9.0-beta` are marked as pre-releases.

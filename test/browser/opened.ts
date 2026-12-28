@@ -90,7 +90,7 @@ export function testOpened(engine: BrowserType): void {
             };
         }));
         async function waitForRecords(page: Page, check: (records: OpenedRecord[]) => boolean): Promise<OpenedRecord[]> {
-            for (let attempt = 0; attempt < 100; attempt++) {
+            for (let attempt = 0; attempt < 400; attempt++) { // the storage of Firefox can be very slow on GitHub
                 const records = await getRecords(page);
                 if (check(records)) {
                     return records;
@@ -120,7 +120,7 @@ export function testOpened(engine: BrowserType): void {
             const page = await newPage(context);
             await openNote(page);
             const [record] = await getRecords(page);
-            assert.deepEqual(Object.keys(record!).sort(), ['content', 'handle', 'id', 'name', 'used']);
+            assert.deepEqual(Object.keys(record!).sort(), ['content', 'handle', 'id', 'modified', 'name', 'used']);
             assert.equal(referenceDecrypt(record!.content, password, null), text);
             const storage = JSON.stringify([record, await page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }])]);
             assert.ok(!storage.includes('First line') && !storage.includes(password), 'the text or the password is kept in clear');
@@ -302,6 +302,18 @@ export function testOpened(engine: BrowserType): void {
             await page.click('#security-tab');
             await page.check('#keep-opened');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
+            // A file with settings turns it off in the same way, also for the notes of closed windows
+            const other = await newPage(context);
+            await openNote(other, 'other.cnp');
+            await waitForRecords(page, (records) => records.length === 2);
+            await other.close();
+            await page.click('#general-tab');
+            const settings = page.waitForEvent('filechooser');
+            await page.click('#import-settings');
+            await (await settings).setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from('{"app": "Crypto Notepad Web", "settings": {"keep-opened": "no"}}') });
+            await page.click('#message-dialog .primary');
+            await waitForRecords(page, (records) => records.length === 0);
+            assert.equal(await page.isChecked('#keep-opened'), false);
             await close(context);
         });
 

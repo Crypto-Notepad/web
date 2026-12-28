@@ -245,13 +245,56 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             const file = readSample('v2.0.0.cnp').toString();
             for (const [content, message] of [
-                [readSample('v1.8.0.cnp'), /older than 2\.0\.0/], [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /not a Crypto Notepad file/]
+                [file.slice(0, -8), /damaged/], [file.replace('CNP2', 'CNP3'), /newer version/], ['Hello', /not a Crypto Notepad file/], ['', /not a Crypto Notepad file/]
             ] as const) {
                 await select(page, '#open-button', toFile('note.cnp', content));
                 await page.waitForSelector('#message-dialog');
                 assert.match((await page.textContent('#message-text'))!, message);
                 await page.click('#message-dialog .primary');
             }
+            await close(page);
+        });
+
+        test('opens files of the versions before 2.0.0, and saves them in the new format', async () => {
+            const page = await openApp();
+            await open(page, readSample('v1.8.0.cnp'), 'wrong');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent!.startsWith('Invalid password, or the file is damaged.'));
+            assert.equal(await page.isVisible('#salt-field'), false);
+            assert.equal(await page.isVisible('#open-dialog .key-file'), false);
+            await page.fill('#open-dialog [name=password]', samplePassword);
+            await page.click('#open-dialog .primary');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /older version.*converted to the new format/s);
+            await page.click('#message-dialog .primary');
+            assert.equal(await getText(page), sampleText);
+            assert.equal(await isChanged(page), false);
+            // It is remembered as any other note
+            await page.reload();
+            await page.waitForSelector('#lock-panel');
+            await page.fill('#lock-panel [name=password]', samplePassword);
+            await page.click('#lock-panel .primary');
+            await page.waitForSelector('#lock-panel', { state: 'hidden' });
+            assert.equal(await getText(page), sampleText);
+            const saved = await download(page, () => page.click('#save-button'));
+            assert.equal(referenceDecrypt(saved.content, samplePassword, null), sampleText);
+
+            // The oldest files have no salt inside
+            await open(page, readSample('v1.1.2.cnp'), samplePassword);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await page.isVisible('#message-dialog'), false, 'the message is shown once');
+            assert.equal(await getText(page), sampleText);
+            await select(page, '#open-button', toFile('own salt.cnp', readSample('v1.1.2 own salt.cnp')));
+            await page.waitForSelector('#salt-field');
+            await page.fill('#open-dialog [name=password]', samplePassword);
+            await page.click('#open-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent !== '');
+            await page.fill('#open-dialog [name=salt]', '001122AABBCC');
+            await page.click('#open-dialog .primary');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await getText(page), sampleText);
+            await page.reload(); // the salt is never kept, so neither is the note until it is saved
+            await page.waitForTimeout(400);
+            assert.equal(await page.isVisible('#lock-panel'), false);
             await close(page);
         });
 
@@ -401,7 +444,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             // A note is never opened as a text
             const sample = readSample('v2.0.0.cnp').toString();
             for (const [name, content, message] of [
-                ['damaged.cnp', sample.slice(0, -8), /damaged/], ['old.cnp', readSample('v1.8.0.cnp'), /older than 2\.0\.0/], ['plain.cnp', 'Hello', /not a Crypto Notepad file/],
+                ['damaged.cnp', sample.slice(0, -8), /damaged/], ['plain.cnp', 'Hello', /not a Crypto Notepad file/],
                 ['renamed.txt', sample.slice(0, -8), /damaged/], ['renamed.txt', sample.replace('CNP2', 'CNP3'), /newer version/], ['UPPER.CNP', 'Text', /not a Crypto Notepad file/]
             ] as const) {
                 await selectText(page, name, content);
@@ -558,6 +601,291 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
             await page.reload();
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+            await close(page);
+        });
+
+        test('themes with own colors are made, renamed, remembered and deleted', async () => {
+            const page = await openApp(server.url, { viewport: { width: 1000, height: 640 }, colorScheme: 'dark' });
+            const other = await page.context().newPage();
+            await other.goto(server.url);
+            const getColors = (target = page) => target.evaluate(() => ['header', '#toolbar', '#more-menu', '#editor', '#find-panel', 'footer', '#theme-dialog'].map((selector) => {
+                const element = document.querySelector(selector === '#editor' ? 'main' : selector)!;
+                return [getComputedStyle(element).backgroundColor, getComputedStyle(document.querySelector(selector)!).color].map((color) => color === 'rgba(0, 0, 0, 0)' ? '' : color).join(' ');
+            }));
+            const getOptions = () => page.locator('#theme-select option').allTextContents();
+            const setCode = async (label: string, code: string) => {
+                await page.getByLabel(`${label}, code of the color`).fill(code);
+                await page.getByLabel(`${label}, code of the color`).press('Tab');
+            };
+            const standard = await getColors();
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            assert.equal(await page.isVisible('#settings-dialog'), false, 'the page is seen');
+            assert.equal(await page.inputValue('#theme-name'), 'Dark');
+            assert.equal(await page.isDisabled('#theme-name'), true);
+            assert.equal(await page.isDisabled('#theme-delete'), true);
+            // A standard theme is not changed, the user gets a copy
+            await setCode('Editor, background', 'rgb(1, 2, 3)');
+            assert.equal(await page.inputValue('#theme-name'), 'My theme');
+            await setCode('Editor, text', '#ABC');
+            await setCode('Toolbar, background', '#102030');
+            await setCode('Search, background', '#FFFFFF');
+            assert.match((await page.textContent('#theme-info'))!, /hard to read/);
+            await setCode('Search, text', '#000001');
+            assert.equal(await page.textContent('#theme-info'), '');
+            await page.getByLabel('Status, background', { exact: true }).fill('#405060');
+            await setCode('Windows, background', 'not a color');
+            assert.match((await page.textContent('#theme-info'))!, /^Enter a color like/);
+            assert.equal(await page.getByLabel('Windows, background, code of the color').inputValue(), '#2B2B2B');
+            const own = await getColors();
+            assert.deepEqual(own, ['rgb(16, 32, 48) rgb(220, 220, 220)', 'rgb(16, 32, 48) rgb(220, 220, 220)', 'rgb(43, 43, 43) rgb(220, 220, 220)', 'rgb(1, 2, 3) rgb(170, 187, 204)',
+                'rgb(255, 255, 255) rgb(0, 0, 1)', 'rgb(64, 80, 96) rgb(220, 220, 220)', 'rgb(43, 43, 43) rgb(220, 220, 220)']);
+            await other.waitForFunction(() => document.documentElement.hasAttribute('data-custom-theme'));
+            assert.deepEqual(await getColors(other), own, 'other windows follow');
+            // Names
+            const rename = async (name: string) => { await page.fill('#theme-name', name); await page.press('#theme-name', 'Tab'); };
+            await rename('dark');
+            assert.equal(await page.textContent('#theme-dialog .error'), 'This name is already used.');
+            await rename('<b>Ніч</b> / 1:2');
+            assert.equal(await page.textContent('#theme-dialog .error'), '');
+            await page.click('#theme-new');
+            await page.click('#theme-new');
+            assert.equal(await page.isDisabled('#theme-new'), true);
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]'); // back in the settings
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
+            // With three themes the standard ones can only be selected
+            await page.selectOption('#theme-select', 'light');
+            assert.equal(await page.evaluate(() => document.documentElement.getAttribute('style')?.includes('--panel') ?? false), false);
+            await page.click('#theme-edit');
+            assert.equal(await page.getByLabel('Editor, background', { exact: true }).isDisabled(), true);
+            assert.match((await page.textContent('#theme-info'))!, /already have 3/);
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.selectOption('#theme-select', '<b>Ніч</b> / 1:2');
+            await page.reload();
+            assert.deepEqual(await getColors(), own, 'remembered');
+            // The reset returns to the standard theme, and doesn't delete the themes
+            await page.click('#settings-button');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => !document.documentElement.hasAttribute('data-custom-theme'));
+            assert.deepEqual(await getColors(), standard);
+            await page.selectOption('#theme-select', 'My theme 2');
+            await page.click('#theme-edit');
+            await page.click('#theme-delete');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#theme-name')!.value === 'Dark');
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme']);
+            assert.deepEqual(await getColors(), standard);
+            // Damaged settings do no harm
+            await page.evaluate(() => { localStorage.setItem('crypto-notepad-themes', 'x:1/%E0:2'); localStorage.setItem('crypto-notepad-theme', 'x'); });
+            await page.reload();
+            assert.deepEqual(await getColors(), standard);
+            await close(page);
+        });
+
+        test('sets of icons have every icon of the page, and are remembered', async () => {
+            const page = await openApp();
+            const getIcons = () => page.evaluate(() => [...document.querySelectorAll('svg')].map((icon) => `${icon.getAttribute('data-icon')} ${icon.getAttribute('viewBox')} ${icon.firstElementChild!.getAttribute('d')}`));
+            const standard = await getIcons();
+            assert.ok(standard.length > 30);
+            const seen = [standard];
+            await page.click('#settings-button');
+            for (const set of ['line', 'tabler']) {
+                await page.selectOption('#icons-select', set);
+                const icons = await getIcons();
+                seen.forEach((other) => icons.forEach((icon, i) => assert.notEqual(icon, other[i], `${set} is not complete`)));
+                assert.ok(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>('#toolbar button:not([hidden]) path')].filter((path) => path.closest('button')!.offsetParent).every((path) => path.getBBox().width > 5)), set);
+                seen.push(icons);
+            }
+            await page.reload();
+            assert.deepEqual(await getIcons(), seen[2]);
+            await page.click('#settings-button');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.documentElement.dataset.icons === 'color');
+            assert.deepEqual(await getIcons(), standard);
+            await close(page);
+        });
+
+        test('the settings are moved to another device with a file', async () => {
+            const page = await openApp();
+            await page.fill('#editor', text);
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            await page.getByLabel('Editor, background, code of the color').fill('#010203');
+            await page.keyboard.press('Tab');
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.selectOption('#icons-select', 'tabler');
+            await page.click('#editor-tab');
+            await page.selectOption('#editor-size', '24');
+            await page.click('#security-tab');
+            await page.selectOption('#lock-idle', '15');
+            await page.uncheck('#keep-changes');
+            await page.click('#about-tab');
+            await page.check('#check-updates');
+            await page.click('#general-tab');
+            const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-settings')]);
+            assert.equal(file.suggestedFilename(), 'Crypto Notepad settings.json');
+            const content = readFileSync(await file.path(), 'utf8');
+            // Without the text, and without the settings that need the answer of the user on every device
+            assert.deepEqual(Object.keys(JSON.parse(content).settings).sort(), ['editor-size', 'icons', 'lock-idle', 'theme', 'themes']);
+
+            const other = await openApp();
+            await other.fill('#editor', text);
+            await other.click('#settings-button');
+            await other.click('#security-tab');
+            await other.selectOption('#lock-hidden', '60');
+            await other.click('#general-tab');
+            const importFile = async (content: string) => {
+                await select(other, '#import-settings', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(content) });
+                await other.waitForSelector('#message-dialog[open]');
+                return (await other.textContent('#message-text'))!;
+            };
+            assert.match(await importFile('{"app": "Other"}'), /This is not a file with settings of Crypto Notepad/);
+            await other.click('#message-dialog .primary');
+            assert.match(await importFile(content), /^Replace all settings/);
+            await other.click('#message-dialog button:first-child');
+            assert.equal(await other.inputValue('#theme-select'), 'system');
+            await importFile(content);
+            await other.click('#message-dialog .primary');
+            await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
+            const getState = (target: Page) => target.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#settings-dialog select')].map((element) => element.value).join());
+            const state = await getState(other);
+            assert.equal(state, 'My theme,tabler,system,24,15,off,0');
+            assert.equal(await other.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor), 'rgb(1, 2, 3)');
+            assert.equal(await other.isChecked('#keep-changes'), true);
+            assert.equal(await other.isChecked('#check-updates'), false);
+            assert.equal(await getText(other), text);
+            // Wrong values are the same as a damaged storage: the standard ones are used
+            await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
+            await other.click('#message-dialog .primary');
+            await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
+            assert.equal(await getState(other), 'system,color,system,16,0,off,0');
+            assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
+            await close(other);
+            await close(page);
+        });
+
+        const getToolbar = (page: Page) => page.evaluate(() => ['#toolbar > button', '#more-menu button'].map((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => !button.hidden).map((button) => button.id.replace('-button', '')).join()));
+        const openToolbarSettings = async (page: Page) => {
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            await page.waitForSelector('#toolbar-dialog[open]');
+        };
+
+        test('the buttons of the toolbar are selected and moved with a mouse and keys', async () => {
+            const page = await openApp(server.url, { viewport: { width: 1980, height: 800 } });
+            const standard = await getToolbar(page);
+            assert.deepEqual(standard, ['new,open,save,save-as,password,generator,export,undo,redo,date,read-only,lock,find,settings', '']);
+            await openToolbarSettings(page);
+            const row = (name: string) => page.locator(`#toolbar-items [data-name="${name}"]`);
+            assert.equal(await row('recent').isVisible(), false, 'recent files are off');
+            for (const name of ['password', 'generator', 'export', 'undo', 'redo', 'date', 'new']) {
+                await row(name).locator('input').uncheck();
+            }
+            assert.deepEqual(await getToolbar(page), ['open,save,save-as,read-only,lock,find,more,settings', 'new,password,generator,export,undo,redo,date']);
+            // With the keys, and the focus stays on the row
+            await row('find').locator('.handle').focus();
+            for (let i = 0; i < 20; i++) {
+                await page.keyboard.press('ArrowUp');
+            }
+            await page.keyboard.press('ArrowDown');
+            assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Move Find, 2 of 13');
+            // With the mouse, further than the window shows
+            await row('read-only').locator('.handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+            const handle = (await row('read-only').locator('.handle').boundingBox())!;
+            await page.mouse.move(handle.x + 10, handle.y + 10);
+            await page.mouse.down();
+            await page.mouse.move(handle.x + 10, 1, { steps: 5 });
+            await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'read-only');
+            await page.mouse.up();
+            const own = ['read-only,find,open,save,save-as,lock,more,settings', 'new,password,generator,export,undo,redo,date'];
+            assert.deepEqual(await getToolbar(page), own);
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            await page.reload();
+            assert.deepEqual(await getToolbar(page), own, 'remembered');
+            await page.click('#read-only-button');
+            assert.equal(await page.isVisible('#read-only-tag'), true, 'the commands work');
+            await page.click('#more-button');
+            await page.click('#generator-button');
+            await page.click('#generator-dialog .cancel');
+            // The last ones don't fit in a narrow window
+            await page.setViewportSize({ width: 660, height: 800 });
+            await page.waitForFunction(() => document.querySelector('#more-menu #lock-button'));
+            const [toolbar, menu] = await getToolbar(page);
+            assert.ok(toolbar!.startsWith('read-only,find,open') && toolbar!.endsWith(',more,settings'), toolbar);
+            assert.ok(menu!.startsWith('new,password') && menu!.endsWith(',lock'), menu);
+            await page.setViewportSize({ width: 1980, height: 800 });
+            await openToolbarSettings(page);
+            await page.click('#toolbar-reset');
+            assert.deepEqual(await getToolbar(page), standard);
+            assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-toolbar')), null);
+            await close(page);
+        });
+
+        test('the buttons of the toolbar are moved with a finger on a phone', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 }, hasTouch: true });
+            const session = await page.context().newCDPSession(page);
+            await openToolbarSettings(page);
+            await page.locator('[data-name="undo"] input').check();
+            await page.locator('[data-name="undo"] .handle').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+            const box = (await page.locator('[data-name="undo"] .handle').boundingBox())!;
+            const touch = (type: string, y?: number) => session.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: y === undefined ? [] : [{ x: box.x + 15, y }] });
+            await touch('touchStart', box.y + 15);
+            const top = (await page.locator('#toolbar-dialog').boundingBox())!.y + 5;
+            for (let y = box.y; y > top; y -= 20) {
+                await touch('touchMove', y);
+            }
+            await touch('touchMove', top);
+            await page.waitForFunction(() => document.querySelector('#toolbar-items')!.firstElementChild!.getAttribute('data-name') === 'undo');
+            await touch('touchEnd');
+            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,lock,find,more,settings', 'save-as,password,generator,export,redo,date,read-only']);
+            // There is no place for one more
+            await page.locator('[data-name="redo"] input').check();
+            assert.deepEqual(await getToolbar(page), ['undo,new,open,save,redo,lock,more,settings', 'save-as,password,generator,export,date,read-only,find']);
+            assert.ok(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#toolbar > button')].every((button) => button.offsetWidth >= 44)));
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+            await close(page);
+        });
+
+        test('the items of the status bar are selected', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
+            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > *')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
+            assert.deepEqual(await getStatus(), ['Ready', 'Length: 0', 'Lines: 1']);
+            await openToolbarSettings(page);
+            await page.uncheck('#show-lines');
+            await page.check('#show-size');
+            await page.check('#show-modified');
+            assert.deepEqual(await getStatus(), ['Ready', 'Length: 0'], 'the note is not in a file');
+            await page.click('#toolbar-dialog .cancel');
+            await page.click('#settings-dialog .cancel');
+            const content = referenceEncrypt('a'.repeat(3000), password, null);
+            await open(page, content, password);
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value.length === 3000);
+            const expected = ['Ready', 'Length: 3000', `Size: ${(Buffer.byteLength(content) / 1024).toFixed(1)} KB`, 'Modified: …'];
+            assert.deepEqual(await getStatus(), expected);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+            // The same after a restart, when the note is read from the copy in the browser. The copy has to be written before it
+            await page.waitForFunction(() => new Promise<boolean>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-opened');
+                request.onsuccess = () => {
+                    const count = request.result.transaction('notes').objectStore('notes').count();
+                    count.onsuccess = () => { request.result.close(); resolve(count.result === 1); };
+                };
+            }));
+            await page.reload();
+            await page.waitForSelector('#lock-panel:not([hidden])');
+            assert.deepEqual(await getStatus(), ['Locked']);
+            await page.fill('#lock-panel [name=password]', password);
+            await page.press('#lock-panel [name=password]', 'Enter');
+            await page.waitForSelector('#editor:not([hidden])');
+            assert.deepEqual(await getStatus(), expected);
             await close(page);
         });
 
@@ -896,6 +1224,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         /** Changes the settings of the editor in the window of the settings */
         async function setEditor(page: Page, options: EditorOptions) {
             await page.click('#settings-button');
+            await page.click('#editor-tab');
             if (options.font) {
                 await page.selectOption('#editor-font', options.font);
             }
@@ -952,12 +1281,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await isChanged(page), true);
             assert.equal(await sameEditor(), true, 'the same element');
             assert.deepEqual(await getStored(page), { 'crypto-notepad-editor-font': 'mono', 'crypto-notepad-editor-size': '24', 'crypto-notepad-editor-wrap': 'no', 'crypto-notepad-editor-right-to-left': 'yes' });
-            if (engine.name() === 'firefox') {
-                await page.fill('#editor', ''); // Firefox forgets the history of a field when its direction is changed
-            } else {
-                await useMenu(page, 'undo-button');
-                assert.equal(await getText(page), '', 'the history is not lost');
-            }
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), '', 'the history is not lost');
             assert.equal(await isChanged(page), false);
             // Another note has the same look
             await page.click('#new-button');
@@ -1175,6 +1500,114 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('Undo cancels one step, and Redo restores everything', async () => {
+            const page = await openApp();
+            await page.click('#editor');
+            const undo = () => page.keyboard.press('ControlOrMeta+z');
+            const redo = () => page.keyboard.press('ControlOrMeta+Shift+z');
+            await page.keyboard.type('one two');
+            await page.keyboard.press('Enter');
+            // The whole text is replaced: Chrome lost the first line after Redo
+            await page.keyboard.press('ControlOrMeta+a');
+            await page.keyboard.insertText('first\nsecond\nthird');
+            await undo();
+            assert.equal(await getText(page), 'one two\n');
+            assert.equal(await getSelection(page), 'one two\n@0');
+            await redo();
+            assert.equal(await getText(page), 'first\nsecond\nthird');
+            // A replacement between two typings: Safari undid them all at once
+            await openReplace(page);
+            await page.fill('#find-input', 'second');
+            await page.fill('#replace-input', '2');
+            await page.click('#replace-all-button');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(0, 0));
+            await page.keyboard.type('more');
+            await page.keyboard.press('Tab');
+            await page.keyboard.type('x');
+            const texts = ['more\tfirst\n2\nthird', 'morefirst\n2\nthird', 'first\n2\nthird', 'first\nsecond\nthird', 'one two\n', 'one ', ''];
+            for (const text of texts) {
+                await undo();
+                assert.equal(await getText(page), text);
+            }
+            await undo(); // nothing is left, and nothing in the other fields is changed
+            assert.equal(await getText(page), '');
+            assert.equal(await page.inputValue('#replace-input'), '2');
+            assert.equal(await isChanged(page), false);
+            for (const text of [...texts.slice(0, -1).reverse(), 'more\txfirst\n2\nthird']) {
+                await redo();
+                assert.equal(await getText(page), text);
+            }
+            await redo();
+            assert.equal(await getText(page), 'more\txfirst\n2\nthird');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.press('Backspace');
+            assert.equal(await getText(page), 'morefirst\n2\nthird');
+            await undo();
+            assert.equal(await getText(page), 'more\txfirst\n2\nthird');
+            if (engine.name() === 'webkit') { // it adds a style to every Tab, and the page doesn't allow it. The text is right
+                const others = problems.splice(0).filter((problem) => !/Refused to apply a stylesheet/.test(problem));
+                problems.push(...others);
+            }
+            // Nothing of the old note can be restored in a new one
+            await page.click('#new-button');
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === '');
+            await page.click('#editor');
+            await undo();
+            assert.equal(await getText(page), '');
+            await close(page);
+        });
+
+        test('Undo shows the place of the change', async () => {
+            const page = await openApp();
+            await openNote(page, Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n'));
+            await page.click('#editor');
+            await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+            await page.keyboard.type('new');
+            const scroll = (top: number) => page.evaluate((value) => { document.querySelector('#editor')!.scrollTop = value; }, top);
+            const getScroll = () => page.evaluate(() => document.querySelector('#editor')!.scrollTop);
+            for (const id of ['undo-button', 'redo-button']) {
+                // Firefox scrolls to the caret a moment after typing
+                await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+                await scroll(5000);
+                assert.ok(await getScroll() > 4000);
+                await useMenu(page, id);
+                assert.ok(await getScroll() < 100, id);
+            }
+            assert.equal((await getText(page)).startsWith('newline 0'), true);
+            assert.equal(await page.evaluate(() => document.querySelector('#find-mirror')), null, 'no copy of the text is left');
+            await close(page);
+        });
+
+        if (engine.name() === 'chromium') {
+            test('Undo works with an input method, and from the menu of the browser', async () => {
+                const page = await openApp();
+                await page.click('#editor');
+                await page.keyboard.type('a ');
+                const session = await page.context().newCDPSession(page);
+                const compose = async (steps: string[], result: string) => {
+                    for (const text of steps) {
+                        await session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+                    }
+                    await session.send('Input.insertText', { text: result });
+                };
+                await compose(['n', 'ni', 'に', 'にほん'], '日本');
+                await compose(['g', 'ご'], '語');
+                assert.equal(await getText(page), 'a 日本語');
+                await page.keyboard.press('ControlOrMeta+z');
+                assert.equal(await getText(page), 'a 日本');
+                await page.keyboard.press('ControlOrMeta+z');
+                assert.equal(await getText(page), 'a ');
+                await page.keyboard.press('ControlOrMeta+Shift+z');
+                await page.keyboard.press('ControlOrMeta+Shift+z');
+                assert.equal(await getText(page), 'a 日本語');
+                await page.keyboard.type(' b');
+                await page.evaluate(() => document.execCommand('undo'));
+                assert.equal(await getText(page), 'a 日本語 ');
+                await close(page);
+            });
+        }
+
         test('Undo and Redo buttons work with the replacements of the search', async () => {
             const page = await openApp();
             await openNote(page, 'one two one\ntwo one');
@@ -1220,7 +1653,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await getSelection(page), '@' + 'ab 12/27/2026 3:04:09 PM'.length);
             assert.equal(await getFocus(page), 'editor');
             await useMenu(page, 'undo-button');
-            assert.doesNotMatch(await getText(page), /2026/); // WebKit joins the writing of the date to the text that was written just before
+            assert.equal(await getText(page), 'ab cd ef');
+            assert.equal(await getSelection(page), 'cd@3');
             await page.evaluate(() => {
                 const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
                 editor.value = 'ab cd ef';
@@ -1248,7 +1682,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 const buttons = [...toolbar.querySelectorAll<HTMLElement>(':scope > button')].filter((button) => button.offsetParent);
                 const boxes = buttons.map((button) => button.getBoundingClientRect());
                 return {
-                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button')].map((button) => button.id.replace('-button', '')),
+                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button:not([hidden])')].map((button) => button.id.replace('-button', '')),
                     overflow: toolbar.scrollWidth - innerWidth,
                     hasNames: buttons.every((button) => button.querySelector('span')!.offsetWidth > 20),
                     gaps: boxes.slice(1, -1).map((box, index) => Math.round(box.left - boxes[index]!.right)),
@@ -1335,7 +1769,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                general: ['Theme', 'Own theme…', 'Icons', 'Customize…', 'Export', 'Import'],
+                editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
                     'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
@@ -1578,6 +2013,9 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 await page.click('#new-password-dialog .primary');
                 await page.waitForFunction(() => !document.querySelector<HTMLElement>('#changed-mark')!.offsetParent && !/Encrypting|Ready/.test(document.querySelector('#state')!.textContent!));
                 assert.equal(await page.evaluate(() => Reflect.get(window, 'shared') ?? null), isShared ? 'Unnamed.cnp' : null);
+                for (let i = 0; i < 20 && !isShared && downloads === 0; i++) {
+                    await page.waitForTimeout(100); // the browser tells about a download a moment later
+                }
                 assert.equal(downloads, isShared ? 0 : 1);
                 await close(page);
             }
@@ -1669,6 +2107,183 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForSelector('#message-dialog', { state: 'hidden' });
             await page.waitForTimeout(200);
             assert.equal(await page.isVisible('#message-dialog'), false);
+            await close(page);
+        });
+
+        test('recent files are only for browsers that can open the same file again', async () => {
+            const page = await openApp();
+            await page.click('#settings-button');
+            assert.equal(await page.isVisible('#recent-option'), false);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            await close(page);
+        });
+
+        test('recent files are off by default, keep only names, and are forgotten when they are turned off', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp(server.url, { viewport: { width: 1000, height: 600 } }, true);
+            await page.context().addInitScript(() => {
+                const getHandle = async () => (await navigator.storage.getDirectory()).getFileHandle((window as any).nextFile, { create: true });
+                Object.assign(window, { showOpenFilePicker: async () => [await getHandle()], showSaveFilePicker: getHandle });
+            });
+            await page.reload();
+            const names = Array.from({ length: 12 }, (_, i) => `note ${i}.cnp`);
+            await page.evaluate(async (files) => {
+                const folder = await navigator.storage.getDirectory();
+                for (const [name, content] of files) {
+                    const stream = await (await folder.getFileHandle(name!, { create: true })).createWritable();
+                    await stream.write(content!);
+                    await stream.close();
+                }
+            }, names.map((name) => [name, referenceEncrypt(`text of ${name}`, password, null)]));
+            const enter = async (name: string) => {
+                await page.waitForSelector('#open-dialog[open]');
+                assert.equal(await page.textContent('#open-title'), name);
+                await page.fill('#open-dialog [name=password]', password);
+                await page.click('#open-dialog .primary');
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.waitForFunction((text) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === text, `text of ${name}`);
+            };
+            const pick = async (name: string) => {
+                await page.evaluate((name) => { (window as any).nextFile = name; }, name);
+                await page.click('#open-button');
+                await enter(name);
+            };
+            const getRecords = (target = page) => target.evaluate(() => new Promise<any[]>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-recent');
+                request.onupgradeneeded = () => request.transaction!.abort();
+                request.onerror = () => resolve([]);
+                request.onsuccess = () => {
+                    const all = request.result.transaction('files').objectStore('files').getAll();
+                    all.onsuccess = () => { request.result.close(); resolve(all.result.map((record) => ({ ...record, handle: record.handle.name }))); };
+                };
+            }));
+            const setOn = async (isOn: boolean) => {
+                await page.click('#settings-button');
+                await page.setChecked('#recent-on', isOn);
+                await page.click('#settings-dialog .cancel');
+            };
+            const getList = async () => {
+                await useMenu(page, 'recent-button');
+                await page.waitForSelector('#recent-dialog[open]');
+                return page.locator('#recent-files button span').allTextContents();
+            };
+            await pick(names[0]!);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            assert.deepEqual(await getRecords(), []);
+            await setOn(true); // the opened note at once
+            await page.waitForTimeout(100);
+            for (const name of names.slice(1)) {
+                await pick(name);
+            }
+            await pick(names[5]!);
+            assert.deepEqual(await getList(), [5, 11, 10, 9, 8, 7, 6, 4, 3, 2].map((i) => names[i]), 'ten last files, every one only once');
+            const records = await getRecords();
+            assert.deepEqual([...new Set(records.flatMap((record) => Object.keys(record)))].sort(), ['handle', 'id', 'name', 'used']);
+            assert.equal(records.length, 10);
+            // The file is read again, so its new text is shown
+            await page.click('#recent-files li:nth-child(3) button');
+            await enter(names[10]!);
+            assert.equal((await getList())[0], names[10]);
+            await page.click('#recent-dialog .cancel');
+            // Changes are not lost, and a deleted file disappears from the list
+            await page.fill('#editor', 'changed');
+            await getList();
+            await page.click('#recent-files li:nth-child(2) button');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /^Do you want to save changes to "note 10.cnp"/);
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await enter(names[5]!);
+            await page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), names[11]!);
+            assert.equal((await getList())[2], names[11]);
+            await page.click('#recent-files li:nth-child(3) button');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /"note 11.cnp" was moved, renamed or deleted, so it is removed from the list/);
+            await page.click('#message-dialog .primary');
+            assert.equal((await getList()).includes(names[11]!), false);
+            await page.click('#recent-dialog .cancel');
+            // It is remembered, and another window follows the setting
+            const other = await page.context().newPage();
+            await other.goto(server.url);
+            assert.equal(await other.isVisible('#recent-button'), true);
+            // The list can be cleared, the opened note doesn't come back
+            await getList();
+            await page.click('#recent-clear');
+            assert.deepEqual(await getList(), []);
+            assert.equal(await page.isVisible('#recent-empty'), true);
+            assert.equal(await page.isDisabled('#recent-clear'), true);
+            await page.click('#recent-dialog .cancel');
+            await pick(names[1]!);
+            assert.deepEqual(await getList(), [names[1]]);
+            await page.click('#recent-dialog .cancel');
+            await setOn(false);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            await other.waitForSelector('#recent-button', { state: 'hidden' });
+            await other.waitForFunction(async () => true);
+            await page.waitForTimeout(100);
+            assert.deepEqual(await getRecords(), []);
+            await close(page);
+        });
+
+        // Only browsers based on Chromium open files from the system
+        test('files from the system are opened here or in a new window, and the same file is not opened twice unnoticed', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp();
+            await page.context().addInitScript(() => {
+                let consumer: (params: { files: FileSystemFileHandle[] }) => void = () => undefined;
+                Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (callback: typeof consumer) => { consumer = callback; } } });
+                (window as any).launchFiles = async (...names: string[]) => {
+                    const folder = await navigator.storage.getDirectory();
+                    consumer({ files: await Promise.all(names.map((name) => folder.getFileHandle(name))) });
+                };
+            });
+            await page.evaluate(async (files) => {
+                const folder = await navigator.storage.getDirectory();
+                for (const [name, content] of files) {
+                    const stream = await (await folder.getFileHandle(name!, { create: true })).createWritable();
+                    await stream.write(content!);
+                    await stream.close();
+                }
+            }, ['one', 'two', 'three'].map((name) => [`${name}.cnp`, referenceEncrypt(name, password, null)]));
+            const launch = (target: Page, ...names: string[]) => target.evaluate((names) => (window as any).launchFiles(...names), names);
+            const enter = async (target: Page, name: string) => {
+                await target.waitForFunction((name) => document.querySelector('#open-dialog[open] #open-title')?.textContent === `${name}.cnp`, name);
+                await target.fill('#open-dialog [name=password]', password);
+                await target.click('#open-dialog .primary');
+                await target.waitForSelector('#open-dialog', { state: 'hidden' });
+                assert.equal(await getText(target), name);
+            };
+            // The app is started with a file, so the last note is not shown
+            await page.goto(`${server.url}?action=file`);
+            assert.equal(page.url(), server.url);
+            await launch(page, 'one.cnp');
+            await enter(page, 'one');
+            await launch(page, 'one.cnp'); // it is already here
+            await page.waitForTimeout(300);
+            assert.equal(await page.isVisible('#message-dialog'), false);
+            // Another file in a new window
+            await launch(page, 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.equal(await page.textContent('#message-text'), 'Open "two.cnp" in a new window, or here instead of "one.cnp"?');
+            const [second] = await Promise.all([page.context().waitForEvent('page'), page.click('#message-dialog .primary')]);
+            second.on('pageerror', (error) => problems.push(error.message));
+            await enter(second, 'two');
+            assert.equal(await second.evaluate(() => window.opener), null);
+            assert.equal(await getText(page), 'one');
+            // The same file in both windows, only with a warning
+            await launch(page, 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /^"two\.cnp" is already open in another window/);
+            await page.click('#message-dialog button:first-child');
+            await page.waitForSelector('#message-dialog', { state: 'hidden' });
+            // Several files wait for each other, and changes are not lost
+            await page.fill('#editor', 'changed');
+            await launch(page, 'three.cnp', 'two.cnp');
+            await page.waitForSelector('#message-dialog[open]');
+            await page.click('#message-dialog button:nth-child(2)'); // Here
+            await page.waitForFunction(() => /^Do you want to save/.test(document.querySelector('#message-dialog[open] #message-text')?.textContent ?? ''));
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await enter(page, 'three');
+            await page.waitForFunction(() => /two.cnp" is already open/.test(document.querySelector('#message-dialog[open] #message-text')?.textContent ?? ''));
+            await page.click('#message-dialog .primary');
+            await enter(page, 'two');
             await close(page);
         });
 

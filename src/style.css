@@ -2,6 +2,7 @@
 @import "./editor.css";
 @import "./generator.css";
 @import "./more-menu.css";
+@import "./theme.css";
 
 /* The colors are the same as in the light and dark themes of the Windows app */
 :root {
@@ -109,6 +110,19 @@ svg {
 .green { color: var(--green); }
 .gray { color: var(--gray); }
 
+/* The other sets of icons, see icon-sets.ts */
+:root[data-icons="line"] svg[data-icon] {
+    color: inherit;
+}
+
+:root[data-icons="tabler"] svg[data-icon] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 /* Title */
 header {
     display: flex;
@@ -191,6 +205,7 @@ h1 {
 @media (max-width: 640px) {
     #toolbar button {
         flex: 1 1 44px;
+        min-width: 44px;
         padding: 0;
     }
 
@@ -404,6 +419,10 @@ footer span {
     border-left: 1px solid var(--line);
 }
 
+footer.long {
+    flex-wrap: wrap;
+}
+
 #state {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -600,7 +619,8 @@ fieldset {
     color: var(--accent-text);
 }
 
-fieldset:disabled button {
+fieldset:disabled button,
+.buttons button:disabled {
     opacity: 0.5;
 }
 
@@ -774,6 +794,63 @@ fieldset:disabled button {
 #update-state:empty,
 #update-changes:empty {
     display: none;
+}
+
+#recent-files {
+    max-height: 340px;
+    margin: 0 0 12px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+#recent-files:empty {
+    display: none;
+}
+
+#recent-files button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    text-align: left;
+}
+
+#recent-files button:is(:hover, :focus-visible) {
+    background: var(--button-hover);
+}
+
+#recent-files span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#recent-files small {
+    flex: none;
+    color: var(--soft);
+    font-size: 13px;
+}
+
+@media (max-width: 480px) {
+    #recent-files button {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 0;
+        min-height: 48px;
+    }
+
+    #recent-files span {
+        max-width: 100%;
+    }
 }
 
 #update-checksum {

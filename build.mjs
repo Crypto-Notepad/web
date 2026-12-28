@@ -40,13 +40,13 @@ const bundleMain = (isSingleFile) => bundle('main.ts', {
 const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
 
 // The colors are the same as in the Fluent Color set of the Windows app
-const colors = { New: 'green', Open: 'amber', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
+const colors = { New: 'green', Open: 'amber', Recent: 'green', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Themes: 'amber', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
 const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [name, size, ...path] = line.split(' ');
     return [name, { size, path: path.join(' ') }];
 }));
 const icon = (name, classes = '') =>
-    `<svg class="${[colors[name], classes].filter(Boolean).join(' ')}" viewBox="0 0 ${outlines[name].size} ${outlines[name].size}" width="20" height="20" aria-hidden="true"><path d="${outlines[name].path}"/></svg>`;
+    `<svg data-icon="${name}" class="${[colors[name], classes].filter(Boolean).join(' ')}" viewBox="0 0 ${outlines[name].size} ${outlines[name].size}" width="20" height="20" aria-hidden="true"><path d="${outlines[name].path}"/></svg>`;
 
 const values = {
     ...Object.fromEntries(Object.keys(colors).map((name) => [name, icon(name)])),
@@ -93,7 +93,8 @@ const licenses = [
     ['EFF Long Wordlist for Passphrases, https://www.eff.org/dice', 'Copyright Electronic Frontier Foundation (EFF), https://www.eff.org/copyright\n' +
         'Licensed under the Creative Commons Attribution License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/\n' +
         'The list is used without changes, as a file with one word in a line.'],
-    ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')]
+    ['Fluent UI System Icons, https://github.com/microsoft/fluentui-system-icons', read('icons.txt').split('\n').filter((line) => line.startsWith('#')).slice(3).map((line) => line.slice(2)).join('\n')],
+    ['Tabler Icons, https://github.com/tabler/tabler-icons', read('icon-sets.txt').split('\n').filter((line) => line.startsWith('#')).slice(4).map((line) => line.slice(2)).join('\n')]
 ].map(([name, text]) => `${name}\n\n${text.trim()}`).join('\n\n\n').replaceAll('--', '- -');
 
 const js = await bundleMain(false);

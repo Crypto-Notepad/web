@@ -58,3 +58,40 @@ export class TextMeasurer {
         this.text = null;
     }
 }
+
+/** Scrolls the field so that this part of the text can be seen even without the focus, if it is not seen yet */
+export function scrollToBoxes(editor: HTMLTextAreaElement, boxes: Box[]): void {
+    if (boxes.length === 0) {
+        return;
+    }
+    const top = boxes[0].top;
+    const bottom = boxes[boxes.length - 1].bottom;
+    const margin = Math.min(editor.clientHeight / 6, 40);
+    if (top < editor.scrollTop + margin || bottom > editor.scrollTop + editor.clientHeight - margin) {
+        // In the middle if the match fits, otherwise its start is at the top
+        editor.scrollTop = Math.max(0, bottom - top < editor.clientHeight - 2 * margin ? top - (editor.clientHeight - (bottom - top)) / 2 : top - margin);
+    }
+    // Without word wrap the line can be wider than the field. The text starts at the right in the reading from right to left, where the scroll is below zero
+    if (editor.scrollWidth > editor.clientWidth) {
+        const left = Math.min(...boxes.map((box) => box.left));
+        const right = Math.max(...boxes.map((box) => box.right));
+        const sideMargin = Math.min(editor.clientWidth / 6, 40);
+        if (left < editor.scrollLeft + sideMargin || right > editor.scrollLeft + editor.clientWidth - sideMargin) {
+            const fits = right - left < editor.clientWidth - 2 * sideMargin;
+            const isRightToLeft = getComputedStyle(editor).direction === 'rtl';
+            editor.scrollLeft = fits ? (left + right - editor.clientWidth) / 2 : isRightToLeft ? right - editor.clientWidth + sideMargin : left - sideMargin;
+        }
+    }
+}
+
+/** The same for one time: the place of the selection or of the caret */
+export function revealText(editor: HTMLTextAreaElement, start: number, end: number): void {
+    if (editor.scrollHeight <= editor.clientHeight && editor.scrollWidth <= editor.clientWidth) {
+        return;
+    }
+    const measurer = new TextMeasurer(editor);
+    // A caret has no size, so the next character is used, and the last one at the end of the text
+    const from = start === end ? Math.min(start, editor.value.length - 1) : start;
+    scrollToBoxes(editor, measurer.measure(Math.max(0, from), Math.max(from + 1, end)));
+    measurer.remove();
+}

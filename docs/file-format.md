@@ -1,6 +1,6 @@
 # The CNP2 file format
 
-`.cnp` files saved by Crypto Notepad for Windows 2.0.0 and later and by the web version. Files saved by older versions have another format, it is not described here.
+`.cnp` files saved by Crypto Notepad for Windows 2.0.0 and later and by the web version. Files saved by older versions have another format, it is only read: see `src/old-format.ts`.
 
 A file is text in UTF-8: the signature `CNP2:` and then Base64 of the content. A byte order mark, spaces and line breaks around the text are ignored.
 

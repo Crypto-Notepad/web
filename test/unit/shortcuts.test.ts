@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { getAction } from '../../src/shortcuts.ts';
+import { getAction, isFileLaunch } from '../../src/shortcuts.ts';
 
 test('finds the command of a shortcut', () => {
     assert.equal(getAction('https://crypto-notepad.github.io/web/?action=new'), 'new');
@@ -23,4 +23,12 @@ test('the shortcuts of the manifest are known commands in its scope, and have ic
         }
     }
     assert.equal(manifest.id, manifest.start_url);
+});
+
+test('a start with a file from the system', () => {
+    assert.equal(isFileLaunch('https://localhost/web/?action=file'), true);
+    assert.equal(getAction('https://localhost/web/?action=file'), null);
+    for (const address of ['https://localhost/web/', 'https://localhost/web/?action=open', 'https://localhost/web/?file=action']) {
+        assert.equal(isFileLaunch(address), false);
+    }
 });

@@ -50,7 +50,7 @@ export async function offerRestore(apply: (note: RestoredNote, adopt: () => Prom
 async function offer(record: DraftRecord, number: number, count: number, apply: (note: RestoredNote, adopt: () => Promise<boolean>) => Promise<boolean>): Promise<boolean> {
     let usesKeyFile: boolean;
     try {
-        usesKeyFile = await run('usesKeyFile', record.copy);
+        usesKeyFile = (await run('getInfo', record.copy)).usesKeyFile;
     } catch {
         return await ask('A saved copy of unsaved text is damaged and can\'t be restored.', 'Keep it', 'Delete') === 1 ? await deleteOrphan(record.id).then(() => true, () => true) : true;
     }

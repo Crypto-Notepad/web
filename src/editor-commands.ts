@@ -1,6 +1,6 @@
 import { get } from './dialogs.ts';
-import { formatDateTime, insertText, runHistory } from './editing.ts';
-import { restoreText } from './find.ts';
+import { formatDateTime } from './editing.ts';
+import { insertText, moveHistory } from './history.ts';
 
 /**
  * The commands of the text that are in the More menu: Undo, Redo, Insert Date Time and Read-Only.
@@ -23,9 +23,8 @@ export function startEditorCommands(getEditor: () => HTMLTextAreaElement, update
             update();
         }
     };
-    // Undo of a big replacement is made by the search, the other changes are undone by the browser
-    button('undo-button').addEventListener('click', run((editor) => restoreText(editor, true) || runHistory(editor, true)));
-    button('redo-button').addEventListener('click', run((editor) => restoreText(editor, false) || runHistory(editor, false)));
+    button('undo-button').addEventListener('click', run((editor) => moveHistory(editor, true)));
+    button('redo-button').addEventListener('click', run((editor) => moveHistory(editor, false)));
     button('date-button').addEventListener('click', run((editor) => insertText(editor, formatDateTime(new Date()))));
     button('read-only-button').addEventListener('click', () => {
         readOnly = !readOnly;

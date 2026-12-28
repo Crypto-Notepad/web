@@ -26,6 +26,7 @@
         <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
         <button type="button" id="save-button" title="Save (Ctrl+S)">{{Save}}<span>Save</span></button>
         <div id="more-menu">
+            <button type="button" id="recent-button" title="Recent files" hidden>{{Recent}}<span>Recent</span></button>
             <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
             <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
             <button type="button" id="generator-button" title="Password Generator (Ctrl+P)">{{PasswordGenerator}}<span>Generator</span></button>
@@ -94,6 +95,8 @@
         <strong id="state">Ready</strong>
         <span id="length">Length: 0</span>
         <span id="lines">Lines: 1</span>
+        <span id="size" hidden></span>
+        <span id="modified" hidden></span>
     </footer>
 
     <dialog id="open-dialog" aria-labelledby="open-title">
@@ -105,6 +108,10 @@
                     {{EyeButton}}
                 </div>
                 <div class="field key-file" data-placeholder="Key file">{{KeyFileField}}</div>
+                <div id="salt-field" hidden>
+                    <div class="field"><input type="text" name="salt" placeholder="Salt (optional)" aria-label="Salt (optional)" aria-describedby="salt-info" {{private}}></div>
+                    <p class="hint" id="salt-info">This file is from version 1.1.2 or older. If the password doesn't match, enter the salt from the settings of that version. It could be the MAC address of the computer.</p>
+                </div>
                 <p class="error" role="alert"></p>
                 <div class="buttons">
                     <button type="button" class="cancel">Cancel</button>
@@ -205,6 +212,36 @@
 
     {{GeneratorDialog}}
 
+    <dialog id="theme-dialog" class="live" aria-labelledby="theme-title">
+        <form autocomplete="off">
+            <h2 tabindex="-1" autofocus>{{Themes}}<span id="theme-title">Colors</span></h2>
+            <label class="field">
+                <span>Name</span>
+                <input type="text" id="theme-name" {{private}}>
+            </label>
+            <p class="error" role="alert"></p>
+            <div id="theme-colors"><span></span><small>Background</small><small>Text</small></div>
+            <p id="theme-info" class="hint" role="status"></p>
+            <div class="buttons">
+                <button type="button" id="theme-delete">Delete</button>
+                <button type="button" id="theme-new">New theme</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="recent-dialog" aria-labelledby="recent-title">
+        <form>
+            <h2 tabindex="-1" autofocus>{{Recent}}<span id="recent-title">Recent files</span></h2>
+            <ul id="recent-files"></ul>
+            <p id="recent-empty" class="hint" hidden>The notes that you open or save will be here.</p>
+            <div class="buttons">
+                <button type="button" id="recent-clear">Clear the list</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="message-dialog" role="alertdialog" aria-labelledby="message-text">
         <form>
             <p id="message-text"></p>
@@ -234,6 +271,7 @@
             <h2 tabindex="-1" autofocus>{{Settings}}<span id="settings-title">Settings</span></h2>
             <div class="tabs" role="tablist" aria-labelledby="settings-title">
                 <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">General</button>
+                <button type="button" role="tab" id="editor-tab" aria-controls="editor-settings" aria-selected="false" tabindex="-1">Editor</button>
                 <button type="button" role="tab" id="security-tab" aria-controls="security-settings" aria-selected="false" tabindex="-1">Security</button>
                 <button type="button" role="tab" id="about-tab" aria-controls="about-settings" aria-selected="false" tabindex="-1">About</button>
             </div>
@@ -242,11 +280,42 @@
                     <label class="option">
                         <span>Theme</span>
                         <select id="theme-select">
-                            <option value="system">Same as the device</option>
-                            <option value="light">Light</option>
-                            <option value="dark">Dark</option>
+                            <option value="system" data-standard>Same as the device</option>
+                            <option value="light" data-standard>Light</option>
+                            <option value="dark" data-standard>Dark</option>
                         </select>
                     </label>
+                    <div class="option">
+                        <span>Colors</span>
+                        <button type="button" id="theme-edit">Own theme…</button>
+                    </div>
+                    <label class="option">
+                        <span>Icons</span>
+                        <select id="icons-select">
+                            <option value="color">Fluent Color</option>
+                            <option value="line">Fluent Line</option>
+                            <option value="tabler">Tabler</option>
+                        </select>
+                    </label>
+                    <div class="option">
+                        <span>Toolbar</span>
+                        <button type="button" id="toolbar-edit">Customize…</button>
+                    </div>
+                    <label class="option" id="recent-option" hidden>
+                        <span id="recent-on-name">Recent files</span>
+                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
+                    </label>
+                    <div class="option">
+                        <span>Settings file</span>
+                        <span class="pair">
+                            <button type="button" id="export-settings">Export</button>
+                            <button type="button" id="import-settings">Import</button>
+                        </span>
+                        <small>To move them to another device. Without notes and passwords.</small>
+                    </div>
+                </div>
+                <div role="tabpanel" id="editor-settings" aria-labelledby="editor-tab">
                     <label class="option">
                         <span>Font</span>
                         <select id="editor-font"></select>
@@ -330,6 +399,26 @@
             </div>
             <div class="buttons">
                 <button type="button" id="reset-settings">Reset to Defaults</button>
+                <button type="button" class="cancel primary">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="toolbar-dialog" class="live" aria-labelledby="toolbar-title">
+        <form autocomplete="off">
+            <h2 tabindex="-1" autofocus>{{Settings}}<span id="toolbar-title">Toolbar and status bar</span></h2>
+            <h3>Status bar</h3>
+            <div class="checks">
+                <label><input type="checkbox" id="show-length">Length</label>
+                <label><input type="checkbox" id="show-size">File size</label>
+                <label><input type="checkbox" id="show-lines">Lines</label>
+                <label><input type="checkbox" id="show-modified">Last change</label>
+            </div>
+            <h3>Toolbar</h3>
+            <p class="hint">The other commands, and the ones that don't fit, are in the More menu.</p>
+            <ul id="toolbar-items"></ul>
+            <div class="buttons">
+                <button type="button" id="toolbar-reset">Standard toolbar</button>
                 <button type="button" class="cancel primary">Close</button>
             </div>
         </form>
