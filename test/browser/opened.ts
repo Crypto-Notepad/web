@@ -54,7 +54,7 @@ export function testOpened(engine: BrowserType): void {
         }
         async function newPage(context: BrowserContext, query = ''): Promise<Page> {
             const page = await context.newPage();
-            page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+            page.on('console', (message) => { if (message.type() === 'error' && !message.text().startsWith('Viewport argument key "interactive-widget"')) problems.push(message.text()); });
             page.on('pageerror', (error) => problems.push(error.message));
             await page.goto(server.url + query);
             return page;

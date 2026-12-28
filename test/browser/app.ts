@@ -1339,7 +1339,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
                     'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
-                    'Restore unsaved changes', 'Keeps an encrypted copy until you save the note.'
+                    'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked. Its name is readable.'
                 ],
                 about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
