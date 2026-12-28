@@ -10,15 +10,15 @@ const stored = (values: Record<string, string>) => (name: string) => values[name
 describe('settings of the editor', () => {
     test('are the standard ones if nothing is saved', () => {
         assert.deepEqual(parseSettings(stored({})), defaults);
-        assert.deepEqual(defaults, { font: 'system', size: 16, wrap: true, rightToLeft: false });
+        assert.deepEqual(defaults, { font: 'system', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false });
     });
 
     test('are read from the saved values', () => {
-        assert.deepEqual(parseSettings(stored({ 'editor-font': 'mono', 'editor-size': '24', 'editor-wrap': 'no', 'editor-right-to-left': 'yes' })), { font: 'mono', size: 24, wrap: false, rightToLeft: true });
+        assert.deepEqual(parseSettings(stored({ 'editor-font': 'mono', 'editor-size': '24', 'editor-tab-width': '4', 'editor-padding': '0', 'editor-wrap': 'no', 'editor-right-to-left': 'yes' })), { font: 'mono', size: 24, tabWidth: 4, padding: 0, wrap: false, rightToLeft: true });
     });
 
     test('ignore wrong values', () => {
-        assert.deepEqual(parseSettings(stored({ 'editor-font': 'Comic Sans', 'editor-size': '17', 'editor-wrap': 'maybe', 'editor-right-to-left': '1' })), defaults);
+        assert.deepEqual(parseSettings(stored({ 'editor-font': 'Comic Sans', 'editor-size': '17', 'editor-tab-width': '9', 'editor-padding': '', 'editor-wrap': 'maybe', 'editor-right-to-left': '1' })), defaults);
         assert.equal(parseSettings(stored({ 'editor-font': 'toString' })).font, 'system', 'a name from Object');
         assert.equal(parseSettings(stored({ 'editor-size': 'NaN' })).size, 16);
         assert.equal(parseSettings(stored({ 'editor-size': '' })).size, 16);

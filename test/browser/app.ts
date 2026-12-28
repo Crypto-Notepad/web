@@ -757,7 +757,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
             const getState = (target: Page) => target.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#settings-dialog select')].map((element) => element.value).join());
             const state = await getState(other);
-            assert.equal(state, 'My theme,tabler,system,24,15,off,0');
+            assert.equal(state, 'My theme,tabler,system,24,8,12,key,15,off,0');
             assert.equal(await other.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor), 'rgb(1, 2, 3)');
             assert.equal(await other.isChecked('#keep-changes'), true);
             assert.equal(await other.isChecked('#check-updates'), false);
@@ -766,7 +766,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
-            assert.equal(await getState(other), 'system,color,system,16,0,off,0');
+            assert.equal(await getState(other), 'system,color,system,16,8,12,key,0,off,0');
             assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
             await close(other);
             await close(page);
@@ -1936,11 +1936,58 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(other);
         });
 
+        test('tab width, left padding and opening links', async () => {
+            const page = await openApp();
+            await page.evaluate(() => { const state = window as any; state.opened = []; window.open = (...parameters: unknown[]) => { state.opened.push(parameters); return null; }; });
+            const takeOpened = () => page.evaluate(() => (window as any).opened.splice(0));
+            const select = async (values: Record<string, string>) => {
+                await page.click('#settings-button');
+                await page.click('#editor-tab');
+                for (const [id, value] of Object.entries(values)) {
+                    await page.selectOption(`#${id}`, value);
+                }
+                await page.click('#settings-dialog .cancel');
+            };
+            const getLook = () => page.evaluate(() => { const { tabSize, paddingLeft, paddingRight } = getComputedStyle(document.querySelector('#editor')!); return [tabSize, paddingLeft, paddingRight]; });
+            assert.deepEqual(await getLook(), ['8', '12px', '12px']);
+            await select({ 'editor-tab-width': '4', 'editor-padding': '32', 'editor-size': '20' });
+            assert.deepEqual(await getLook(), ['4', '32px', '12px']);
+            await page.reload();
+            assert.deepEqual(await getLook(), ['4', '32px', '12px'], 'remembered');
+            await page.evaluate(() => { const state = window as any; state.opened = []; window.open = (...parameters: unknown[]) => { state.opened.push(parameters); return null; }; });
+            await page.fill('#editor', 'https://example.com/page\ntext');
+            const click = (modifiers: ('ControlOrMeta')[] = [], x = 90) => page.click('#editor', { position: { x, y: 24 }, modifiers });
+            const expected = [['https://example.com/page', '_blank', 'noopener,noreferrer']];
+            await click();
+            assert.deepEqual(await takeOpened(), [], 'a click only moves the caret');
+            await click(['ControlOrMeta']);
+            assert.deepEqual(await takeOpened(), expected);
+            await click(['ControlOrMeta'], 600);
+            assert.deepEqual(await takeOpened(), [], 'the empty part of the line');
+            await select({ 'editor-links': 'click' });
+            await click();
+            assert.deepEqual(await takeOpened(), expected);
+            await select({ 'editor-links': 'no' });
+            await click(['ControlOrMeta']);
+            assert.deepEqual(await takeOpened(), []);
+            // The place of a found text is right with the other padding and tabs
+            await select({ 'editor-links': 'key' });
+            assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-editor-links')), null);
+            await page.fill('#editor', '\tword');
+            await page.click('#find-button');
+            await page.fill('#find-input', 'word');
+            await page.keyboard.press('Enter');
+            const left = await page.waitForFunction(() => document.querySelector('#find-layer div div')?.getBoundingClientRect().left);
+            const width = await page.evaluate(() => { const context = document.createElement('canvas').getContext('2d')!; context.font = getComputedStyle(document.querySelector('#editor')!).font; return context.measureText('    ').width; });
+            assert.ok(Math.abs(await left.jsonValue() as number - 32 - width) < 2, `${await left.jsonValue()} ${width}`);
+            await close(page);
+        });
+
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
                 general: ['Theme', 'Own theme…', 'Icons', 'Customize…', 'Export', 'Import'],
-                editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                editor: ['Font', 'Font size', 'Tab width', 'Left padding', 'Open links', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
                     'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.'

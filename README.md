@@ -30,7 +30,7 @@
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
 * In Chrome and Edge on a computer the installed app opens `.cnp` files with a double click, and there is a list of recent files (off by default)
 * Light and dark themes, or up to three with your own colors, and three sets of icons. You select the buttons of the toolbar, their order, and the items of the status bar. The settings can be moved to another device with a file. Computers and phones
-* Settings of the editor: font, text size, word wrap, right-to-left reading. Undo, Redo, Insert Date Time and Read-Only for phones too
+* Settings of the editor: font, text size, tab width, padding, opening links, word wrap, right-to-left reading. Undo, Redo, Insert Date Time and Read-Only for phones too
 
 What is next: [plans](https://github.com/Crypto-Notepad/web/milestones).
 

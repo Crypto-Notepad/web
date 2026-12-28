@@ -3,6 +3,7 @@
 ## Unreleased
 
 * More commands for the toolbar: Cut, Copy, Paste, Select All, Word Wrap and others
+* Tab width, left padding, and opening links in the text with Ctrl+Click
 * **Open the last note at startup** is a setting now, off by default as on Windows
 * Commands that are turned off are hidden everywhere, also in the More menu
 * On a phone the changes of the status bar are seen at once

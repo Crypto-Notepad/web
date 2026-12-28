@@ -21,6 +21,7 @@ import { startSettings } from './settings.ts';
 import { startSettingsStore } from './settings-store.ts';
 import { load, save as saveSetting } from './storage.ts';
 import { isOpenElsewhere, openInNewWindow, receiveFile, startOtherWindows } from './other-windows.ts';
+import { startLinks } from './links.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { showStatus, startStatusBar } from './status-bar.ts';
 import { startToolbarItems } from './toolbar-items.ts';
@@ -844,6 +845,7 @@ function start(): void {
     startMoreMenu();
     startSettings();
     startEditorOptions();
+    startLinks();
     startEditorCommands(() => editor, update, setState);
     startLockSettings();
     startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
