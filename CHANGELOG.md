@@ -3,6 +3,7 @@
 ## Unreleased
 
 * Files saved by versions older than 2.0.0 can be opened
+* Undo and Redo work the same in all browsers and don't lose text
 
 ## 0.9.2-beta (2026-12-28)
 

@@ -995,12 +995,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await isChanged(page), true);
             assert.equal(await sameEditor(), true, 'the same element');
             assert.deepEqual(await getStored(page), { 'crypto-notepad-editor-font': 'mono', 'crypto-notepad-editor-size': '24', 'crypto-notepad-editor-wrap': 'no', 'crypto-notepad-editor-right-to-left': 'yes' });
-            if (engine.name() === 'firefox') {
-                await page.fill('#editor', ''); // Firefox forgets the history of a field when its direction is changed
-            } else {
-                await useMenu(page, 'undo-button');
-                assert.equal(await getText(page), '', 'the history is not lost');
-            }
+            await useMenu(page, 'undo-button');
+            assert.equal(await getText(page), '', 'the history is not lost');
             assert.equal(await isChanged(page), false);
             // Another note has the same look
             await page.click('#new-button');
@@ -1218,6 +1214,114 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('Undo cancels one step, and Redo restores everything', async () => {
+            const page = await openApp();
+            await page.click('#editor');
+            const undo = () => page.keyboard.press('ControlOrMeta+z');
+            const redo = () => page.keyboard.press('ControlOrMeta+Shift+z');
+            await page.keyboard.type('one two');
+            await page.keyboard.press('Enter');
+            // The whole text is replaced: Chrome lost the first line after Redo
+            await page.keyboard.press('ControlOrMeta+a');
+            await page.keyboard.insertText('first\nsecond\nthird');
+            await undo();
+            assert.equal(await getText(page), 'one two\n');
+            assert.equal(await getSelection(page), 'one two\n@0');
+            await redo();
+            assert.equal(await getText(page), 'first\nsecond\nthird');
+            // A replacement between two typings: Safari undid them all at once
+            await openReplace(page);
+            await page.fill('#find-input', 'second');
+            await page.fill('#replace-input', '2');
+            await page.click('#replace-all-button');
+            await page.evaluate(() => document.querySelector<HTMLTextAreaElement>('#editor')!.setSelectionRange(0, 0));
+            await page.keyboard.type('more');
+            await page.keyboard.press('Tab');
+            await page.keyboard.type('x');
+            const texts = ['more\tfirst\n2\nthird', 'morefirst\n2\nthird', 'first\n2\nthird', 'first\nsecond\nthird', 'one two\n', 'one ', ''];
+            for (const text of texts) {
+                await undo();
+                assert.equal(await getText(page), text);
+            }
+            await undo(); // nothing is left, and nothing in the other fields is changed
+            assert.equal(await getText(page), '');
+            assert.equal(await page.inputValue('#replace-input'), '2');
+            assert.equal(await isChanged(page), false);
+            for (const text of [...texts.slice(0, -1).reverse(), 'more\txfirst\n2\nthird']) {
+                await redo();
+                assert.equal(await getText(page), text);
+            }
+            await redo();
+            assert.equal(await getText(page), 'more\txfirst\n2\nthird');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.press('Backspace');
+            assert.equal(await getText(page), 'morefirst\n2\nthird');
+            await undo();
+            assert.equal(await getText(page), 'more\txfirst\n2\nthird');
+            if (engine.name() === 'webkit') { // it adds a style to every Tab, and the page doesn't allow it. The text is right
+                const others = problems.splice(0).filter((problem) => !/Refused to apply a stylesheet/.test(problem));
+                problems.push(...others);
+            }
+            // Nothing of the old note can be restored in a new one
+            await page.click('#new-button');
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === '');
+            await page.click('#editor');
+            await undo();
+            assert.equal(await getText(page), '');
+            await close(page);
+        });
+
+        test('Undo shows the place of the change', async () => {
+            const page = await openApp();
+            await openNote(page, Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n'));
+            await page.click('#editor');
+            await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+            await page.keyboard.type('new');
+            const scroll = (top: number) => page.evaluate((value) => { document.querySelector('#editor')!.scrollTop = value; }, top);
+            const getScroll = () => page.evaluate(() => document.querySelector('#editor')!.scrollTop);
+            for (const id of ['undo-button', 'redo-button']) {
+                // Firefox scrolls to the caret a moment after typing
+                await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+                await scroll(5000);
+                assert.ok(await getScroll() > 4000);
+                await useMenu(page, id);
+                assert.ok(await getScroll() < 100, id);
+            }
+            assert.equal((await getText(page)).startsWith('newline 0'), true);
+            assert.equal(await page.evaluate(() => document.querySelector('#find-mirror')), null, 'no copy of the text is left');
+            await close(page);
+        });
+
+        if (engine.name() === 'chromium') {
+            test('Undo works with an input method, and from the menu of the browser', async () => {
+                const page = await openApp();
+                await page.click('#editor');
+                await page.keyboard.type('a ');
+                const session = await page.context().newCDPSession(page);
+                const compose = async (steps: string[], result: string) => {
+                    for (const text of steps) {
+                        await session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+                    }
+                    await session.send('Input.insertText', { text: result });
+                };
+                await compose(['n', 'ni', 'に', 'にほん'], '日本');
+                await compose(['g', 'ご'], '語');
+                assert.equal(await getText(page), 'a 日本語');
+                await page.keyboard.press('ControlOrMeta+z');
+                assert.equal(await getText(page), 'a 日本');
+                await page.keyboard.press('ControlOrMeta+z');
+                assert.equal(await getText(page), 'a ');
+                await page.keyboard.press('ControlOrMeta+Shift+z');
+                await page.keyboard.press('ControlOrMeta+Shift+z');
+                assert.equal(await getText(page), 'a 日本語');
+                await page.keyboard.type(' b');
+                await page.evaluate(() => document.execCommand('undo'));
+                assert.equal(await getText(page), 'a 日本語 ');
+                await close(page);
+            });
+        }
+
         test('Undo and Redo buttons work with the replacements of the search', async () => {
             const page = await openApp();
             await openNote(page, 'one two one\ntwo one');
@@ -1263,7 +1367,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await getSelection(page), '@' + 'ab 12/27/2026 3:04:09 PM'.length);
             assert.equal(await getFocus(page), 'editor');
             await useMenu(page, 'undo-button');
-            assert.doesNotMatch(await getText(page), /2026/); // WebKit joins the writing of the date to the text that was written just before
+            assert.equal(await getText(page), 'ab cd ef');
+            assert.equal(await getSelection(page), 'cd@3');
             await page.evaluate(() => {
                 const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
                 editor.value = 'ab cd ef';
