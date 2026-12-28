@@ -24,7 +24,7 @@ Only the latest version gets fixes.
 * Locking that is not done: a note without a password can't be encrypted, so it is only hidden in the background. A browser can stop a page before it finishes locking, for example in the background of a phone.
 * Clearing the clipboard that is not done: browsers allow it only for an open page, and the clipboard is never read, so the app can't know if something else was copied. It is cleared when you return to the page.
 * Copies that stay: the copy of unsaved changes is kept until the note is saved or you delete it, also if the page is closed. A note without a password has no copy. Turn the setting off if you don't want any, it deletes the copies.
-* The opened note that stays in the browser: it is there until you start or open another note. On a computer that is used by several people turn off **Remember the opened note**, it deletes the kept notes.
+* The opened note that stays in the browser: it is there until you start or open another note, and after the window is closed, for up to a week or until the next note is opened. On a computer that is used by several people turn off **Remember the opened note**, it deletes the kept notes.
 * The list of recent files, if you turn it on: the names of the last ten notes and the times are not encrypted, and anybody who uses this browser can see them. The text is not there. Turning it off deletes the list.
 * Traces in the memory: browsers don't let an app clear the memory with a password or text reliably.
 

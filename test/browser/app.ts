@@ -725,6 +725,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.selectOption('#editor-size', '24');
             await page.click('#security-tab');
             await page.selectOption('#lock-idle', '15');
+            await page.click('#files-tab');
             await page.uncheck('#keep-changes');
             await page.click('#about-tab');
             await page.check('#check-updates');
@@ -1848,8 +1849,10 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 editor: ['Font', 'Font size', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
-                    'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.',
-                    'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked. Its name is readable.'
+                    'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.'
+                ],
+                files: [
+                    'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked after a reload or an update. Its name is readable.', 'Open the last note at startup', 'It is locked until you enter the password.'
                 ],
                 about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
             };
@@ -2233,6 +2236,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }));
             const setOn = async (isOn: boolean) => {
                 await page.click('#settings-button');
+                await page.click('#files-tab');
                 await page.setChecked('#recent-on', isOn);
                 await page.click('#settings-dialog .cancel');
             };

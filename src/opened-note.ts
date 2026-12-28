@@ -5,7 +5,7 @@ import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
 /**
- * Remembers the opened note, so after a reload, an update or a restart the app shows it locked instead of an empty page.
+ * Remembers the opened note, so after a reload or an update the app shows it locked instead of an empty page, and also after a restart, if the user wants it.
  * Only the content of the file is kept, and it is encrypted. The name is readable, because it is shown before the password is entered
  */
 export interface KeptFile {
@@ -40,6 +40,8 @@ export interface OpenedHost {
 const store = new RecordStore<OpenedRecord>('crypto-notepad-opened', 'notes');
 /** The storage of the tab: it survives a reload, and other tabs don't see it */
 const tabKey = 'crypto-notepad-opened';
+/** A note of a closed window is not needed after this time */
+const longestTime = 7 * 24 * 60 * 60 * 1000;
 
 let host: OpenedHost;
 let isAvailable = false;
@@ -162,14 +164,16 @@ export function getKeptPosition(): Position | null {
     return position && position.id === own?.record.id ? position : null;
 }
 
-/** The note of this tab before the reload. In a new tab or window it is the one that was closed last. Null if there is nothing to show */
+const isLastOpened = () => load('open-last') === 'yes';
+
+/** The note of this tab before the reload. In a new tab or window it is the one that was closed last, if the user has turned it on. Null if there is nothing to show */
 export async function claimOpened(): Promise<OpenedRecord | null> {
     if (!isAvailable || !isOn) {
         return null;
     }
     const tabId = getTabId();
     const lastId = loadPosition()?.id;
-    const records = tabId === '' ? [] : await store.list().catch(() => []);
+    const records = tabId === '' || tabId === null && !isLastOpened() ? [] : await store.list().catch(() => []);
     // The page that is closed or reloaded can hold its note a moment longer. In a copy of the tab it is held all the time
     const expected = records.find(({ id }) => id === (tabId ?? lastId));
     for (let attempt = 0; expected && attempt < 10; attempt++) {
@@ -208,9 +212,19 @@ function setOn(value: boolean): void {
     }
 }
 
+/**
+ * Deletes the notes of the windows that were closed long ago. Not at once, because a browser can stop a tab to save the memory, and it looks closed
+ * @param needed The ids of the notes that have a copy of unsaved changes
+ */
+export function deleteOldOpened(needed: readonly string[]): void {
+    if (isAvailable) {
+        enqueue(() => deleteOthers(({ id, used }) => !needed.includes(id) && Date.now() - used > longestTime));
+    }
+}
+
 /** The files stay where they are, only the notes in the browser are deleted */
-async function deleteOthers(): Promise<void> {
-    for (const { id } of await store.list()) {
+async function deleteOthers(isOld: (record: OpenedRecord) => boolean = () => true): Promise<void> {
+    for (const { id } of (await store.list()).filter(isOld)) {
         const release = await holdRecord('note', id);
         if (release) {
             await store.remove(id).finally(release);
@@ -221,24 +235,32 @@ async function deleteOthers(): Promise<void> {
 export async function startOpened(newHost: OpenedHost): Promise<void> {
     host = newHost;
     const checkbox = get<HTMLInputElement>('#keep-opened');
+    const lastCheckbox = get<HTMLInputElement>('#open-last');
+    const showLast = () => {
+        lastCheckbox.disabled = !checkbox.checked;
+        lastCheckbox.checked = checkbox.checked && isLastOpened();
+    };
     isOn = load('keep-opened') !== 'no';
     checkbox.checked = isOn;
+    showLast();
     const show = () => {
         const value = load('keep-opened') !== 'no';
         checkbox.checked = value && !checkbox.disabled;
+        showLast();
         setOn(value);
         if (!value && isAvailable) {
             enqueue(deleteOthers);
         }
     };
-    registerSettings({ names: ['keep-opened'], show });
+    registerSettings({ names: ['keep-opened', 'open-last'], show });
     checkbox.addEventListener('change', () => {
         save('keep-opened', checkbox.checked ? 'yes' : 'no');
         show();
     });
+    lastCheckbox.addEventListener('change', () => save('open-last', lastCheckbox.checked ? 'yes' : 'no'));
     // Other pages of the app follow the setting
     addEventListener('storage', (event) => {
-        if (event.key === 'crypto-notepad-keep-opened' && isAvailable) {
+        if ((event.key === 'crypto-notepad-keep-opened' || event.key === 'crypto-notepad-open-last') && isAvailable) {
             show();
         }
     });
@@ -255,5 +277,6 @@ export async function startOpened(newHost: OpenedHost): Promise<void> {
     } catch {
         checkbox.disabled = true;
         checkbox.checked = false;
+        showLast();
     }
 }

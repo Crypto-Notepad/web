@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* **Open the last note at startup** is a setting now, off by default as on Windows
 * Commands that are turned off are hidden everywhere, also in the More menu
 * On a phone the changes of the status bar are seen at once
 * The top strip of an iPhone has the color of the theme
