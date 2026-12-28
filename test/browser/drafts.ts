@@ -304,15 +304,17 @@ export function testDrafts(engine: BrowserType): void {
             await next.waitForSelector('#restore-dialog', { state: 'hidden' });
             assert.equal(await next.inputValue('#editor'), secret);
 
-            // A changed password that is not saved is in the copy: the old one doesn't open it
+            // The next copy has the new password: the old one doesn't open it
             await next.click('#password-button');
             await next.fill('#change-password-dialog [name=old]', password);
             await next.fill('#change-password-dialog [name=password]', 'new password');
             await next.fill('#change-password-dialog [name=confirmation]', 'new password');
             await next.click('#change-password-dialog .primary');
-            await next.waitForSelector('#change-password-dialog', { state: 'hidden' });
+            await next.click('#message-dialog .primary');
+            await waitForNoCopy(next);
+            await next.fill('#editor', `${secret} new`);
             await pause(next);
-            await waitForCopy(next, secret, 'new password', key);
+            await waitForCopy(next, `${secret} new`, 'new password', key);
             await close(next);
         });
 

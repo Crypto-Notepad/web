@@ -315,10 +315,8 @@ export function testGenerator(engine: BrowserType): void {
             await waitForValue(page, '#change-password-dialog [name=password]', next);
             const second = await page.inputValue('#change-password-dialog [name=password]');
             assert.notEqual(second, chosen);
-            await page.click('#change-password-dialog .primary');
-            await page.waitForSelector('#change-password-dialog', { state: 'hidden' });
             const saved = page.waitForEvent('download');
-            await page.click('#save-button');
+            await page.click('#change-password-dialog .primary');
             assert.equal(referenceDecrypt(readFileSync(await (await saved).path(), 'utf8'), second, null), 'other text');
             await close(page);
         });

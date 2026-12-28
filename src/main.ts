@@ -311,9 +311,12 @@ function checkNewPassword(form: PasswordForm): string {
     return password;
 }
 
-/** Returns false if the note is not saved */
-async function save(asNewFile = false): Promise<boolean> {
-    let { name, handle, password, keyFile } = note;
+/**
+ * Returns false if the note is not saved
+ * @param newKey Used from now on, but only if the note is saved. So the password in the app is always the password of the file
+ */
+async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'> | null = null): Promise<boolean> {
+    let { name, handle, password, keyFile } = { ...note, ...newKey };
     if (password === null) {
         const settings = await askNewPassword();
         if (!settings) {
@@ -379,7 +382,10 @@ async function save(asNewFile = false): Promise<boolean> {
         update(); // the mark of the changes must not stay while the reminder is shown
         await ask(`The note is saved, but "${textFileName}" is still not encrypted. Delete it when you don't need it.`, 'OK');
     }
-    if (state === 'Downloaded') {
+    if (newKey && !handle) {
+        update();
+        await ask('The new password works only in the file you have just saved. The old file still has the old password.', 'OK');
+    } else if (state === 'Downloaded') {
         update();
         await explainDownload();
     }
@@ -424,9 +430,13 @@ async function changePassword(): Promise<void> {
         }
         return { password, keyFile: form.keyFile };
     });
-    if (result) {
-        note = { ...note, ...result, savedText: null };
-        setState('Password changed, save the note');
+    if (!result) {
+        return;
+    }
+    if (await save(false, result)) {
+        setState('Password changed');
+    } else {
+        await ask('The note is not saved, so it still has the old password.', 'OK');
     }
 }
 
