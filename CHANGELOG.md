@@ -3,6 +3,8 @@
 ## Unreleased
 
 * Commands that are turned off are hidden everywhere, also in the More menu
+* On a phone the changes of the status bar are seen at once
+* The top strip of an iPhone has the color of the theme
 
 ## 0.9.3-beta (2026-12-28)
 

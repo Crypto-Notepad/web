@@ -869,6 +869,28 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('the strip of an iPhone gets the color of the theme', async () => {
+            const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1';
+            for (const isPhone of [true, false]) {
+                const page = await openApp(server.url, { viewport: { width: 390, height: 700 }, colorScheme: 'dark', ...isPhone && { userAgent } });
+                await page.evaluate(() => {
+                    (window as any).strips = [];
+                    new MutationObserver((changes) => changes.forEach(({ addedNodes }) => addedNodes.forEach((node) => {
+                        if (node instanceof HTMLElement && node.className === 'ios-bar') {
+                            (window as any).strips.push([getComputedStyle(node).backgroundColor, node.offsetWidth, node.offsetHeight].join(' '));
+                        }
+                    }))).observe(document.body, { childList: true });
+                });
+                await page.click('#settings-button');
+                await page.selectOption('#theme-select', 'light');
+                await page.selectOption('#theme-select', 'system');
+                await page.waitForFunction(() => !document.querySelector('.ios-bar'));
+                assert.deepEqual(await page.evaluate(() => (window as any).strips), isPhone ? ['rgb(240, 240, 240) 390 16', 'rgb(45, 45, 45) 390 16'] : []);
+                assert.equal(await page.getAttribute('meta[name=theme-color]', 'content'), '#2d2d2d');
+                await close(page);
+            }
+        });
+
         test('the items of the status bar are selected', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
             const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > *')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
@@ -878,7 +900,17 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.check('#show-size');
             await page.check('#show-modified');
             assert.deepEqual(await getStatus(), ['Ready', 'Length: 0'], 'the note is not in a file');
-            await page.click('#toolbar-dialog .cancel');
+            for (const dialog of ['#toolbar-dialog', '#theme-dialog']) {
+                if (dialog === '#theme-dialog') {
+                    await page.click('#toolbar-dialog .cancel');
+                    await page.waitForSelector('#settings-dialog[open]');
+                    await page.click('#theme-edit');
+                }
+                const [window, footer, toolbar] = await page.evaluate((dialog) => [dialog, 'footer', '#toolbar'].map((selector) => document.querySelector(selector)!.getBoundingClientRect().toJSON()), dialog);
+                assert.ok(Math.abs(window.bottom - footer.top) <= 1 && window.top > toolbar.bottom && footer.bottom <= 640, `${dialog} covers the status bar or the toolbar`);
+            }
+            await page.click('#theme-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
             await page.click('#settings-dialog .cancel');
             const content = referenceEncrypt('a'.repeat(3000), password, null);
             await open(page, content, password);
