@@ -1787,8 +1787,11 @@ export function testApp(engine: BrowserType): void {
         });
 
         test('asks about checking for updates once', async () => {
-            for (const answer of ['No', 'Escape', 'Yes']) {
+            let lost = 0;
+            for (const answers = ['No', 'Escape', 'Yes']; answers.length > 0;) {
+                const answer = answers[0]!;
                 const page = await openApp(new URL('crypto-notepad.html', dist).href, {}, false, true);
+                await page.addInitScript(() => { Reflect.set(window, 'answerAtStart', localStorage.getItem('crypto-notepad-check-updates')); });
                 const website = await mockWebsite(page, () => JSON.stringify({ version: '99.0.0', changes: [], sha256: 'b'.repeat(64) }));
                 assert.match((await page.textContent('#message-text'))!, /^Check for new versions once a day\?.*ask crypto-notepad\.github\.io for/s);
                 assert.equal(await page.evaluate(() => document.activeElement!.textContent), 'No');
@@ -1802,8 +1805,16 @@ export function testApp(engine: BrowserType): void {
                 if (answer === 'Yes') {
                     await page.waitForSelector('#update-bar');
                 }
+                assert.equal(await page.evaluate(() => localStorage.getItem('crypto-notepad-check-updates')), answer === 'Yes' ? 'yes' : 'no');
                 await page.reload();
                 await page.waitForTimeout(300);
+                // Chrome on Linux sometimes gives an empty storage to a page from the disk after reloading, although the answer was saved
+                if (await page.evaluate(() => Reflect.get(window, 'answerAtStart')) === null && lost++ < 3) {
+                    await page.context().close();
+                    problems.length = 0;
+                    continue;
+                }
+                answers.shift();
                 assert.equal(await page.isVisible('#message-dialog'), false, 'it must be asked only once');
                 assert.equal(await page.isChecked('#check-updates'), answer === 'Yes');
                 assert.deepEqual(website, answer === 'Yes' ? [originalAddress] : []);
