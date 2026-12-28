@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, test as addTest } from 'node:test';
 import type { Browser, BrowserContextOptions, BrowserType, Page } from 'playwright';
 import { hashKeyFile, readSample, referenceDecrypt, referenceEncrypt, samplePassword, sampleText } from '../reference.ts';
 import { dist, startServer } from './server.ts';
@@ -20,9 +20,11 @@ const expectedWarnings = [
     'Viewport argument key "interactive-widget" not recognized' // it is for Chrome on Android
 ];
 
-/** Every browser has its own file, so they are tested at the same time */
-export function testApp(engine: BrowserType): void {
-    describe(engine.name(), { concurrency: false }, () => {
+/** The tests are divided into parts, every part has its own browser and server, so they run at the same time */
+export function testApp(engine: BrowserType, part: number, parts: number): void {
+    describe(`${engine.name()} app, part ${part + 1} of ${parts}`, { concurrency: false }, () => {
+        let count = 0;
+        const test = ((...parameters: Parameters<typeof addTest>) => { if (count++ % parts === part) addTest(...parameters); }) as typeof addTest;
         let browser: Browser;
         let server: Awaited<ReturnType<typeof startServer>>;
         const problems: string[] = [];
