@@ -3,6 +3,8 @@
 ## Unreleased
 
 * Files saved by versions older than 2.0.0 can be opened
+* The installed app opens .cnp files with a double click, in Chrome and Edge on a computer
+* A warning if a note is already open in another window
 * Undo and Redo work the same in all browsers and don't lose text
 
 ## 0.9.2-beta (2026-12-28)
