@@ -1,12 +1,23 @@
 // Calculating a key takes a second and 64 MB, so it is done outside of the page. The worker is used once, then its memory is freed
 import { CnpError, decrypt, decryptSession, encrypt, readHeader, startSession } from './cnp.ts';
+import { decryptOldFormat, isOldFormat, needsSalt } from './old-format.ts';
+
+export interface FileInfo {
+    usesKeyFile: boolean;
+    /** Saved by a version older than 2.0.0 */
+    isOld: boolean;
+    /** The salt of the oldest files was only in the settings of the app */
+    needsSalt: boolean;
+}
 
 export const actions = {
     encrypt,
-    decrypt,
+    /** @param salt Only for a file that needs it */
+    decrypt: (file: string, password: string, keyFileHash: Uint8Array | null, salt = '') => isOldFormat(file) ? decryptOldFormat(file, password, salt) : decrypt(file, password, keyFileHash),
     startSession,
     decryptSession,
-    usesKeyFile: async (file: string) => (await readHeader(file)).usesKeyFile
+    /** Checks everything that can be checked without the password */
+    getInfo: async (file: string): Promise<FileInfo> => isOldFormat(file) ? { usesKeyFile: false, isOld: true, needsSalt: needsSalt(file) } : { usesKeyFile: (await readHeader(file)).usesKeyFile, isOld: false, needsSalt: false }
 };
 
 export type WorkerAnswer = { result: unknown } | { code: string } | { message: string };

@@ -24,6 +24,7 @@
 * Locking of the opened note, also after some time without activity or in the background, and clearing the clipboard (off by default)
 * Search and replace
 * Password generator: random passwords and passphrases, the same as in the Windows app
+* Opens files of all versions of the Windows app, and saves them in the current format
 * Opens text files to encrypt them, and exports a note to a text file (not encrypted, after a warning)
 * Your notes are never sent anywhere, and the app doesn't connect to anything without your consent
 * Works offline and can be installed as an app from the settings, with **New note** and **Open** in the menu of its icon
@@ -50,7 +51,6 @@ At the first start the app asks whether to check for new versions once a day. If
 ## Limits
 
 * Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file. Brave can do it too, if `brave://flags/#file-system-access-api` is turned on.
-* Files saved by versions older than 2.0.0 are not supported yet. Open and save them in the latest Windows app first.
 * It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password. More about it in [SECURITY.md](SECURITY.md).
 
 ## Contributing

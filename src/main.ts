@@ -16,6 +16,7 @@ import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { startSettings } from './settings.ts';
 import { startSettingsReset } from './settings-reset.ts';
+import { load, save as saveSetting } from './storage.ts';
 import { startMoreMenu } from './more-menu.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
@@ -41,6 +42,8 @@ interface Note {
     savedText: string | null;
     /** The line breaks of the text file that was opened, they are used for exporting */
     newLine: NewLine;
+    /** The file has to be opened with a salt that is not in it, so the note is not kept for a restart until it is saved */
+    needsSalt: boolean;
     /** The name of the text file that was opened and is not encrypted. It is null after the reminder to delete it */
     textFileName: string | null;
 }
@@ -80,7 +83,7 @@ const buttons = {
 };
 
 function createNote(): Note {
-    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', textFileName: null };
+    return { name: 'Unnamed.cnp', handle: null, fileContent: null, password: null, keyFile: null, savedText: '', newLine: '\r\n', needsSalt: false, textFileName: null };
 }
 
 /** A new element for every note, because the old one remembers its text for Undo */
@@ -229,23 +232,29 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
         return;
     }
     const content = new TextDecoder().decode(bytes);
-    const usesKeyFile = await run('usesKeyFile', content);
+    const { usesKeyFile, needsSalt, isOld } = await run('getInfo', content);
     if (!await confirmClosing()) {
         return;
     }
     const result = await showForm('open-dialog', (form) => {
         get('#open-title').textContent = file.name;
         get('.key-file', form.form).hidden = !usesKeyFile;
+        get('#salt-field').hidden = !needsSalt;
     }, async (form) => {
         const password = form.input('password').value;
         if (usesKeyFile && !form.keyFile) {
             throw new Error('Select the key file of this note.');
         }
-        return { text: await decryptNote(content, password, form.keyFile), password, keyFile: form.keyFile };
+        return { text: await decryptNote(content, password, form.keyFile, needsSalt ? form.input('salt').value : ''), password, keyFile: form.keyFile };
     });
     if (result) {
-        setNote({ ...createNote(), name: file.name, handle, fileContent: content, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
+        setNote({ ...createNote(), name: file.name, handle, fileContent: content, needsSalt, password: result.password, keyFile: result.keyFile, savedText: null }, result.text);
         setState('Ready');
+        if (isOld && load('old-format-info') === null) {
+            update();
+            saveSetting('old-format-info', 'shown'); // once on this device, as in the Windows app
+            await ask('This file was saved by an older version of Crypto Notepad.\n\nWhen you save it, it will be converted to the new format, and versions older than 2.0.0 will not be able to open it.', 'OK');
+        }
         editor.focus({ preventScroll: true });
     }
 }
@@ -302,9 +311,9 @@ async function restoreNote({ id, name, text, password, keyFile }: RestoredNote, 
     return true;
 }
 
-async function decryptNote(content: string, password: string, keyFile: KeyFile | null): Promise<string> {
+async function decryptNote(content: string, password: string, keyFile: KeyFile | null, salt = ''): Promise<string> {
     try {
-        return await run('decrypt', content, password, keyFile?.hash ?? null);
+        return await run('decrypt', content, password, keyFile?.hash ?? null, salt);
     } catch (error) {
         if (keyFile && error instanceof Error && 'code' in error && error.code === 'wrong-password') {
             throw new Error('Invalid password or key file!');
@@ -402,7 +411,7 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
         state = result === 'downloaded' ? 'Saved to Downloads' : 'Saved';
     }
     const textFileName = note.textFileName;
-    note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, textFileName: null };
+    note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, needsSalt: false, textFileName: null };
     setState(state);
     if (textFileName !== null) {
         update(); // the mark of the changes must not stay while the reminder is shown
@@ -549,7 +558,7 @@ async function showOpened(): Promise<void> {
     let usesKeyFile: boolean;
     try {
         const draft = isKeeping() ? (await listDrafts()).find(({ id }) => id === opened.id) : undefined;
-        usesKeyFile = await run('usesKeyFile', (draft ?? { copy: opened.content }).copy);
+        usesKeyFile = (await run('getInfo', (draft ?? { copy: opened.content }).copy)).usesKeyFile;
         const release = draft && await holdDraft(draft.id);
         if (draft && release) {
             restored.draft = draft;
@@ -600,7 +609,7 @@ async function readAgain(handle: FileSystemFileHandle, restored: RestoredFile, k
         return { content, state: 'same' };
     }
     try {
-        await run('usesKeyFile', content);
+        await run('getInfo', content);
         return { content, state: 'changed' };
     } catch {
         return { content: kept, state: 'damaged' };
@@ -615,7 +624,7 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
     const result = await lockPanel.submit(async () => {
         // With unsaved changes the file is compared when they are saved, as always
         const file = note.handle && !draft ? await readAgain(note.handle, restored, encrypted) : { content: encrypted, state: 'same' as FileState };
-        const usesKeyFile = await run('usesKeyFile', draft?.copy ?? file.content);
+        const { usesKeyFile } = await run('getInfo', draft?.copy ?? file.content);
         get('.key-file', lockPanel.form).hidden = !usesKeyFile;
         const keyFile = usesKeyFile ? lockPanel.keyFile : null;
         if (usesKeyFile && !keyFile) {
@@ -770,7 +779,7 @@ function start(): void {
     update();
     const isShortcut = getAction(location.href) !== null; // the user wants another note
     const opened = startOpened({
-        getFile: () => note.fileContent === null ? null : { name: note.name, content: note.fileContent, handle: note.handle },
+        getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle },
         getPosition: () => locked ? locked.position : getPosition()
     });
     void startDrafts({
