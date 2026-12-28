@@ -46,6 +46,8 @@ interface Keys {
 /** The pause in typing after which a copy is made, and the longest time without a copy while the user keeps typing */
 const delay = 2000;
 const longestWait = 10_000;
+/** The longest time that saving waits for a copy */
+const longestSaving = 1000;
 /** A note without a password is long enough to be a loss */
 const longText = 100;
 
@@ -199,16 +201,30 @@ async function write(): Promise<void> {
 /**
  * A copy for the time of saving: the page can be stopped while the user selects the place, and on Android it leaves an empty file.
  * The next copy of the text replaces it, and it is deleted when the note has no changes any more, as the other ones
+ * The file is more important than the copy, so the saving goes on if the storage of the browser doesn't answer.
  * @param copy The encrypted note
  * @param meta Its encrypted name, made with the same key
  */
-export function keepWhileSaving(copy: string, meta: string): Promise<void> {
-    return isKeeping() ? enqueue(async () => {
+export async function keepWhileSaving(copy: string, meta: string): Promise<void> {
+    if (!isKeeping()) {
+        return;
+    }
+    let isLate = false;
+    const kept = enqueue(async () => {
+        if (isLate) {
+            return;
+        }
         await takeRecord();
-        await putDraft({ id: own!.id, created: own!.created, meta, copy });
+        const current = own!;
+        await putDraft({ id: current.id, created: current.created, meta, copy });
         written = null;
         hasFailed = false;
-    }) : queue;
+        if (isLate && (!host.isChanged() || host.getPassword() === null)) {
+            await removeRecord(current); // the saving is over
+        }
+    });
+    await Promise.race([kept, new Promise((resolve) => setTimeout(resolve, longestSaving))]);
+    isLate = true;
 }
 
 /** Makes a copy at once, for the moment when the page goes to the background */
