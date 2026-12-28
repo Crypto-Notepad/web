@@ -1396,7 +1396,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 const buttons = [...toolbar.querySelectorAll<HTMLElement>(':scope > button')].filter((button) => button.offsetParent);
                 const boxes = buttons.map((button) => button.getBoundingClientRect());
                 return {
-                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button')].map((button) => button.id.replace('-button', '')),
+                    toolbar: getNames('#toolbar > button'), menu: [...document.querySelectorAll('#more-menu button:not([hidden])')].map((button) => button.id.replace('-button', '')),
                     overflow: toolbar.scrollWidth - innerWidth,
                     hasNames: buttons.every((button) => button.querySelector('span')!.offsetWidth > 20),
                     gaps: boxes.slice(1, -1).map((box, index) => Math.round(box.left - boxes[index]!.right)),
@@ -1817,6 +1817,119 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForSelector('#message-dialog', { state: 'hidden' });
             await page.waitForTimeout(200);
             assert.equal(await page.isVisible('#message-dialog'), false);
+            await close(page);
+        });
+
+        test('recent files are only for browsers that can open the same file again', async () => {
+            const page = await openApp();
+            await page.click('#settings-button');
+            assert.equal(await page.isVisible('#recent-option'), false);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            await close(page);
+        });
+
+        test('recent files are off by default, keep only names, and are forgotten when they are turned off', { skip: engine.name() !== 'chromium' }, async () => {
+            const page = await openApp(server.url, { viewport: { width: 1000, height: 600 } }, true);
+            await page.context().addInitScript(() => {
+                const getHandle = async () => (await navigator.storage.getDirectory()).getFileHandle((window as any).nextFile, { create: true });
+                Object.assign(window, { showOpenFilePicker: async () => [await getHandle()], showSaveFilePicker: getHandle });
+            });
+            await page.reload();
+            const names = Array.from({ length: 12 }, (_, i) => `note ${i}.cnp`);
+            await page.evaluate(async (files) => {
+                const folder = await navigator.storage.getDirectory();
+                for (const [name, content] of files) {
+                    const stream = await (await folder.getFileHandle(name!, { create: true })).createWritable();
+                    await stream.write(content!);
+                    await stream.close();
+                }
+            }, names.map((name) => [name, referenceEncrypt(`text of ${name}`, password, null)]));
+            const enter = async (name: string) => {
+                await page.waitForSelector('#open-dialog[open]');
+                assert.equal(await page.textContent('#open-title'), name);
+                await page.fill('#open-dialog [name=password]', password);
+                await page.click('#open-dialog .primary');
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.waitForFunction((text) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === text, `text of ${name}`);
+            };
+            const pick = async (name: string) => {
+                await page.evaluate((name) => { (window as any).nextFile = name; }, name);
+                await page.click('#open-button');
+                await enter(name);
+            };
+            const getRecords = (target = page) => target.evaluate(() => new Promise<any[]>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-recent');
+                request.onupgradeneeded = () => request.transaction!.abort();
+                request.onerror = () => resolve([]);
+                request.onsuccess = () => {
+                    const all = request.result.transaction('files').objectStore('files').getAll();
+                    all.onsuccess = () => { request.result.close(); resolve(all.result.map((record) => ({ ...record, handle: record.handle.name }))); };
+                };
+            }));
+            const setOn = async (isOn: boolean) => {
+                await page.click('#settings-button');
+                await page.setChecked('#recent-on', isOn);
+                await page.click('#settings-dialog .cancel');
+            };
+            const getList = async () => {
+                await useMenu(page, 'recent-button');
+                await page.waitForSelector('#recent-dialog[open]');
+                return page.locator('#recent-files button span').allTextContents();
+            };
+            await pick(names[0]!);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            assert.deepEqual(await getRecords(), []);
+            await setOn(true); // the opened note at once
+            await page.waitForTimeout(100);
+            for (const name of names.slice(1)) {
+                await pick(name);
+            }
+            await pick(names[5]!);
+            assert.deepEqual(await getList(), [5, 11, 10, 9, 8, 7, 6, 4, 3, 2].map((i) => names[i]), 'ten last files, every one only once');
+            const records = await getRecords();
+            assert.deepEqual([...new Set(records.flatMap((record) => Object.keys(record)))].sort(), ['handle', 'id', 'name', 'used']);
+            assert.equal(records.length, 10);
+            // The file is read again, so its new text is shown
+            await page.click('#recent-files li:nth-child(3) button');
+            await enter(names[10]!);
+            assert.equal((await getList())[0], names[10]);
+            await page.click('#recent-dialog .cancel');
+            // Changes are not lost, and a deleted file disappears from the list
+            await page.fill('#editor', 'changed');
+            await getList();
+            await page.click('#recent-files li:nth-child(2) button');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /^Do you want to save changes to "note 10.cnp"/);
+            await page.click('#message-dialog button:nth-child(2)'); // Don't save
+            await enter(names[5]!);
+            await page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), names[11]!);
+            assert.equal((await getList())[2], names[11]);
+            await page.click('#recent-files li:nth-child(3) button');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /"note 11.cnp" was moved, renamed or deleted, so it is removed from the list/);
+            await page.click('#message-dialog .primary');
+            assert.equal((await getList()).includes(names[11]!), false);
+            await page.click('#recent-dialog .cancel');
+            // It is remembered, and another window follows the setting
+            const other = await page.context().newPage();
+            await other.goto(server.url);
+            assert.equal(await other.isVisible('#recent-button'), true);
+            // The list can be cleared, the opened note doesn't come back
+            await getList();
+            await page.click('#recent-clear');
+            assert.deepEqual(await getList(), []);
+            assert.equal(await page.isVisible('#recent-empty'), true);
+            assert.equal(await page.isDisabled('#recent-clear'), true);
+            await page.click('#recent-dialog .cancel');
+            await pick(names[1]!);
+            assert.deepEqual(await getList(), [names[1]]);
+            await page.click('#recent-dialog .cancel');
+            await setOn(false);
+            assert.equal(await page.isVisible('#recent-button'), false);
+            await other.waitForSelector('#recent-button', { state: 'hidden' });
+            await other.waitForFunction(async () => true);
+            await page.waitForTimeout(100);
+            assert.deepEqual(await getRecords(), []);
             await close(page);
         });
 

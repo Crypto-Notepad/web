@@ -1,5 +1,12 @@
 import { get } from './dialogs.ts';
 
+let arrangeAgain = () => undefined as void;
+
+/** Called when a command is shown or hidden */
+export function refreshMoreMenu(): void {
+    arrangeAgain();
+}
+
 /**
  * The commands that don't fit in the toolbar are in a menu, the last ones first.
  * On a phone the toolbar has only icons, and the rare commands are always in the menu, so the buttons stay big enough for a finger
@@ -17,7 +24,7 @@ export function startMoreMenu(): void {
         menu.style.maxHeight = '';
         const room = document.body.getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 6;
         if (menu.offsetHeight > room && toolbar.clientWidth >= 456) {
-            menu.style.setProperty('--menu-rows', String(Math.ceil(menu.childElementCount / 2)));
+            menu.style.setProperty('--menu-rows', String(Math.ceil(menu.querySelectorAll('button:not([hidden])').length / 2)));
             menu.classList.add('wide');
         }
         menu.style.maxHeight = `${room}px`;
@@ -54,6 +61,7 @@ export function startMoreMenu(): void {
         }
     }).observe(toolbar);
     arrange();
+    arrangeAgain = arrange;
     // Not the event of the window: on a phone the page gets its new height after it
     new ResizeObserver(() => {
         if (menu.classList.contains('open')) {
