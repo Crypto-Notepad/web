@@ -22,12 +22,17 @@ export const actions = {
 
 export type WorkerAnswer = { result: unknown } | { code: string } | { message: string };
 
+/** Argon2id needs 64 MB at once, and some old phones don't have it */
+function getMessage(error: unknown): string {
+    return error instanceof RangeError ? 'There is not enough memory. Close other apps and tabs, then try again.' : String(error instanceof Error ? error.message : error);
+}
+
 addEventListener('message', async ({ data: [action, ...parameters] }: MessageEvent) => {
     let answer: WorkerAnswer;
     try {
         answer = { result: await (actions[action as keyof typeof actions] as (...parameters: unknown[]) => Promise<unknown>)(...parameters) };
     } catch (error) {
-        answer = error instanceof CnpError ? { code: error.code } : { message: String(error instanceof Error ? error.message : error) };
+        answer = error instanceof CnpError ? { code: error.code } : { message: getMessage(error) };
     }
     postMessage(answer);
 });

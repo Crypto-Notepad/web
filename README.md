@@ -52,6 +52,7 @@ At the first start the app asks whether to check for new versions once a day. If
 ## Limits
 
 * Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file. Brave can do it too, if `brave://flags/#file-system-access-api` is turned on.
+* Chrome and Edge open notes with tens of thousands of lines slowly: 40 thousand lines take about 6 seconds, and much longer notes can stop the page. Firefox and Safari open them in a few seconds. Files larger than 50 MB are refused.
 * It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password. More about it in [SECURITY.md](SECURITY.md).
 
 ## Contributing

@@ -217,7 +217,8 @@ export function syncDrafts(): void {
     const text = host.getText();
     const password = host.getPassword();
     if (text === null || password === null) {
-        keys = null; // the note is locked or has no password: the keys are cleared
+        keys = null; // the note is locked or has no password: the keys and the text are cleared
+        written = null;
     }
     if (!changed || text === null || password === null) {
         clearTimeout(timer);

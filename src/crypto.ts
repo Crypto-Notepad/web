@@ -1,6 +1,7 @@
 import workerSource from 'crypto-worker-source';
 import type { CnpErrorCode } from './cnp.ts';
 import type { actions, WorkerAnswer } from './crypto-worker.ts';
+import { startWorker } from './trusted-types.ts';
 
 type Actions = typeof actions;
 
@@ -25,7 +26,7 @@ export class FileError extends Error {
 
 export function run<Name extends keyof Actions>(action: Name, ...parameters: Parameters<Actions[Name]>): Promise<Awaited<ReturnType<Actions[Name]>>> {
     const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-    const worker = new Worker(url);
+    const worker = startWorker(url);
     return new Promise<Awaited<ReturnType<Actions[Name]>>>((resolve, reject) => {
         worker.onmessage = ({ data }: MessageEvent<WorkerAnswer>) => {
             if ('result' in data) {
