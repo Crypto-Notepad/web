@@ -12,6 +12,7 @@ import { canDeleteFile, canSaveToSameFile, download, getDroppedFile, isAccessAll
 import { closeFind, refreshFind, startFind } from './find.ts';
 import { startGenerator } from './generator.ts';
 import type { KeyFile } from './key-file.ts';
+import { startHotkeys } from './hotkeys.ts';
 import { insertText, startHistory } from './history.ts';
 import { startIconSets } from './icon-sets.ts';
 import { startLockSettings } from './lock-settings.ts';
@@ -878,6 +879,7 @@ function start(): void {
         .then(async () => deleteOldOpened((await listDrafts().catch(() => [])).map(({ id }) => id)))
         .then(() => offerRestore(restoreNote));
     startInstall();
+    startHotkeys();
     startShortcuts({
         new: () => runCommand('Unable to create a note:', newNote),
         open: () => runCommand('Unable to open the file:', openAfterTap)

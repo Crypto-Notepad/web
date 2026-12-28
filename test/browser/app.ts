@@ -1969,6 +1969,56 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(other);
         });
 
+        test('the installed app has the hotkeys of the Windows app, and a tab does not', async () => {
+            const tab = await openApp();
+            await tab.fill('#editor', 'text');
+            await tab.keyboard.press('F5').catch(() => undefined);
+            assert.equal(await tab.getAttribute('#lock-button', 'title'), 'Lock');
+            await tab.context().close();
+            problems.length = 0;
+
+            const page = await openApp();
+            await page.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+            await page.reload();
+            const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+            assert.equal(await page.getAttribute('#lock-button', 'title'), 'Lock (Ctrl+L)');
+            await open(page, referenceEncrypt('text', password, null), password);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.focus('#editor');
+            const isShown = (selector: string) => page.isVisible(selector);
+            await page.keyboard.press('ControlOrMeta+r');
+            assert.equal(await isShown('#read-only-tag'), true);
+            await page.keyboard.press('F5');
+            assert.equal(await getText(page), 'text', 'read-only');
+            await page.keyboard.press('ControlOrMeta+r');
+            await page.keyboard.press('F5');
+            assert.match(await getText(page), /\d{4}/);
+            await page.keyboard.press('ControlOrMeta+z');
+            await page.keyboard.press('ControlOrMeta+w');
+            assert.equal(await page.isChecked('#editor-wrap'), isMac);
+            await page.keyboard.press('ControlOrMeta+Shift+p');
+            await page.waitForSelector('#change-password-dialog[open]');
+            await page.keyboard.press('ControlOrMeta+l');
+            assert.equal(await isShown('#change-password-dialog'), true, 'nothing happens in a dialog');
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('#change-password-dialog', { state: 'hidden' });
+            await page.keyboard.press('ControlOrMeta+Shift+t');
+            assert.equal(await isShown('#theme-select'), true);
+            await page.keyboard.press('Escape');
+            await page.keyboard.press('ControlOrMeta+Shift+a');
+            assert.equal(await isShown('#version'), true);
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('#settings-dialog', { state: 'hidden' });
+            await page.evaluate(() => document.querySelector('#documentation-link')!.addEventListener('click', (event) => { event.preventDefault(); document.title = 'documentation'; }));
+            await page.keyboard.press('F1');
+            assert.equal(await page.title(), 'documentation');
+            await page.keyboard.press('ControlOrMeta+l');
+            await page.waitForSelector('#lock-panel:not([hidden])');
+            await page.keyboard.press('ControlOrMeta+n');
+            await page.waitForFunction(() => document.querySelector('#file-name')!.textContent === 'Unnamed.cnp');
+            await close(page);
+        });
+
         test('tab width, left padding and opening links', async () => {
             const page = await openApp();
             await page.evaluate(() => { const state = window as any; state.opened = []; window.open = (...parameters: unknown[]) => { state.opened.push(parameters); return null; }; });
