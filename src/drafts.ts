@@ -3,6 +3,7 @@ import { run } from './crypto.ts';
 import { ask, get } from './dialogs.ts';
 import { type DraftRecord, listDrafts, putDraft, removeDraft } from './draft-store.ts';
 import type { KeyFile } from './key-file.ts';
+import { checkLocks, holdRecord } from './record-lock.ts';
 import { onResetSettings } from './settings-reset.ts';
 import { load, remove, save } from './storage.ts';
 
@@ -20,6 +21,8 @@ export interface DraftsHost {
     /** Null if the note has no password, or is locked */
     getPassword(): string | null;
     getKeyFile(): KeyFile | null;
+    /** The copy has the same id as the kept note, see opened-note.ts, so they find each other after a restart. Null if the note is not kept */
+    getId(): string | null;
     report(text: string): void;
     /** Starts saving, to set a password */
     saveNote(): void;
@@ -57,23 +60,7 @@ let timer = 0;
 let firstChange = 0;
 let hasFailed = false;
 
-const lockName = (id: string) => `crypto-notepad-draft-${id}`;
-
-/**
- * Holds the right on a copy until the page is closed or the returned function is called. Null if another page has it.
- * A page that is closed loses it, so a copy that nobody holds is left from a page that is gone
- */
-export function holdDraft(id: string): Promise<(() => void) | null> {
-    return new Promise((resolve) => {
-        navigator.locks.request(lockName(id), { ifAvailable: true }, (lock) => {
-            if (!lock) {
-                resolve(null);
-                return undefined;
-            }
-            return new Promise<void>((release) => resolve(() => release()));
-        }).catch(() => resolve(null));
-    });
-}
+export const holdDraft = (id: string) => holdRecord('draft', id);
 
 /** The copies that no page of the app is working with */
 export async function findOrphans(): Promise<DraftRecord[]> {
@@ -102,9 +89,12 @@ export async function deleteOrphan(id: string): Promise<boolean> {
     return true;
 }
 
-/** The note was restored from a copy: the page works with it now. False if another page has taken it */
-export async function adoptDraft(record: DraftRecord, session: Session, password: string, keyFile: KeyFile | null, name: string): Promise<boolean> {
-    const release = await holdDraft(record.id);
+/**
+ * The note was restored from a copy: the page works with it now. False if another page has taken it
+ * @param held The right on the copy, if the page already has it
+ */
+export async function adoptDraft(record: DraftRecord, session: Session, password: string, keyFile: KeyFile | null, name: string, held: (() => void) | null = null): Promise<boolean> {
+    const release = held ?? await holdDraft(record.id);
     if (!release) {
         return false;
     }
@@ -112,6 +102,9 @@ export async function adoptDraft(record: DraftRecord, session: Session, password
     own = { id: record.id, created: record.created, release };
     keys = { password, keyFile, session: Promise.resolve(session), meta: record.meta, metaName: name };
     written = null;
+    if (!isKeeping()) {
+        forgetDraft(); // it was turned off while the note was locked
+    }
     return true;
 }
 
@@ -191,7 +184,7 @@ async function write(): Promise<void> {
         return; // saved or locked meanwhile, so the copy must not come back
     }
     if (!own) {
-        const id = crypto.randomUUID();
+        const id = host.getId() ?? crypto.randomUUID();
         own = { id, created: Date.now(), release: (await holdDraft(id)) ?? (() => undefined) };
     }
     await putDraft({ id: own.id, created: own.created, meta: current.meta!, copy });
@@ -203,6 +196,12 @@ async function write(): Promise<void> {
 export function flushDraft(): Promise<void> {
     clearTimeout(timer);
     return isKeeping() && keys ? enqueue(write) : queue;
+}
+
+/** True if the changes can be restored after the page is closed. Makes a copy if there is none yet */
+export async function areChangesKept(): Promise<boolean> {
+    await flushDraft();
+    return isKeeping() && own !== null && !hasFailed;
 }
 
 function showPasswordBar(show: boolean): void {
@@ -283,7 +282,7 @@ export async function startDrafts(newHost: DraftsHost): Promise<boolean> {
         setOn(true);
     });
     try {
-        await navigator.locks.request('crypto-notepad-probe', { ifAvailable: true }, () => undefined);
+        await checkLocks();
         await listDrafts();
         isAvailable = true;
     } catch {
@@ -310,6 +309,10 @@ export async function startDrafts(newHost: DraftsHost): Promise<boolean> {
     addEventListener('pagehide', () => void flushDraft());
     document.addEventListener('freeze', () => void flushDraft());
     document.addEventListener('visibilitychange', () => document.hidden && void flushDraft());
+    if (!isOn) {
+        // It could be turned off while a page was holding a copy
+        await findOrphans().then((orphans) => Promise.all(orphans.map((record) => deleteOrphan(record.id)))).catch(() => undefined);
+    }
     syncDrafts();
     return true;
 }

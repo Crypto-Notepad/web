@@ -4,6 +4,7 @@ import { testApp } from './app.ts';
 import { testAutoLock } from './auto-lock.ts';
 import { testDrafts } from './drafts.ts';
 import { testGenerator } from './generator.ts';
+import { testOpened } from './opened.ts';
 
 const appParts = 3;
 
@@ -12,6 +13,7 @@ export function testAll(engine: BrowserType): void {
     describe(engine.name(), { concurrency: true }, () => {
         for (let part = 0; part < appParts; part++) testApp(engine, part, appParts);
         testDrafts(engine);
+        testOpened(engine);
         testAutoLock(engine);
         testGenerator(engine);
     });

@@ -96,6 +96,16 @@ export async function requestWriting(handle: FileSystemFileHandle): Promise<void
     }
 }
 
+/** For a file that was opened before a restart. The browser asks the user, so it must be called right after a click */
+export async function isAccessAllowed(handle: FileSystemFileHandle): Promise<boolean> {
+    try {
+        await requestWriting(handle);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export type SaveTarget = FileSystemFileHandle | 'canceled' | 'click-needed';
 
 export async function pickSaveTarget(name: string): Promise<SaveTarget> {
