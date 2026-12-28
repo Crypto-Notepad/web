@@ -117,7 +117,7 @@ writeFileSync('dist/crypto-notepad.html', insert(page, {
     script: `<script type="module">${singleJs}</script>`
 }));
 
-const paths = ['./', 'main.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const paths = ['./', 'main.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'shortcut-new.png', 'shortcut-open.png'];
 const files = paths.map((path) => [path, getChecksum(readFileSync(`dist/${path === './' ? 'index.html' : path}`))]);
 const changes = (readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).find((section) => section.split(/\s/)[0] === version) ?? '')
     .split('\n').filter((line) => line.startsWith('* ')).map((line) => line.slice(2).replace(/\*\*|`/g, ''));

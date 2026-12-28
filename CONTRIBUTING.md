@@ -47,7 +47,7 @@ npm run test:browsers    # the app in Chromium, Firefox and WebKit
 | Folder | |
 |---|---|
 | `src` | The app. `cnp.ts` is the file format, `main.ts` is the page |
-| `static` | Icons and the description of the app for installing |
+| `static` | Icons and the description of the app for installing. The icons are made from `src/icon.svg` and `src/icon-maskable.svg` |
 | `test` | Tests, and a second implementation of the format to compare with |
 | `build.mjs` | Makes `dist`: the website and one HTML file |
 
