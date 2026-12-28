@@ -197,6 +197,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             await open(page, referenceEncrypt(text, password, null), password);
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.fill('#editor', 'changed text');
             await page.click('#password-button');
             await page.fill('#change-password-dialog [name=old]', 'wrong');
             await page.fill('#change-password-dialog [name=password]', 'new');
@@ -206,10 +207,15 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#change-password-dialog [name=old]', password);
             await select(page, '#change-password-dialog .select-key-file', toFile('key.bin', 'key'));
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#change-password-dialog .key-file input')!.value === 'key.bin');
+            // The note is saved at once, together with the changes of the text
+            const event = page.waitForEvent('download');
             await page.click('#change-password-dialog .primary');
-            await page.waitForSelector('#changed-mark');
-            const saved = await download(page, () => page.click('#save-button'));
-            assert.equal(referenceDecrypt(saved.content, 'new', hashKeyFile(Buffer.from('key'))), text);
+            const saved = readFileSync(await (await event).path(), 'utf8');
+            assert.equal(referenceDecrypt(saved, 'new', hashKeyFile(Buffer.from('key'))), 'changed text');
+            await page.waitForSelector('#message-dialog');
+            assert.match((await page.textContent('#message-text'))!, /The old file still has the old password/);
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Password changed');
             assert.equal(await isChanged(page), false);
             await close(page);
         });
@@ -1944,6 +1950,29 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#message-dialog button:nth-child(2)');
             await waitForState('Saved');
             assert.equal(referenceDecrypt(await read('opened.cnp'), password, null), 'changed again');
+
+            // A new password is in the file at once, and if the file can't be replaced, the old one stays everywhere
+            const changePassword = async (old: string, next: string) => {
+                await page.click('#password-button');
+                await page.fill('#change-password-dialog [name=old]', old);
+                await page.fill('#change-password-dialog [name=password]', next);
+                await page.fill('#change-password-dialog [name=confirmation]', next);
+                await page.click('#change-password-dialog .primary');
+            };
+            await changePassword(password, 'second password');
+            await waitForState('Password changed');
+            assert.equal(referenceDecrypt(await read('opened.cnp'), 'second password', null), 'changed again');
+            await page.evaluate(() => (window as any).test.write('opened.cnp', 'other'));
+            await changePassword('second password', 'third password');
+            await page.click('#message-dialog button:nth-child(1)');
+            await page.waitForFunction(() => document.querySelector('#message-text')!.textContent!.includes('still has the old password'));
+            await page.click('#message-dialog .primary');
+            await page.click('#save-button');
+            await page.click('#message-dialog button:nth-child(2)');
+            await waitForState('Saved');
+            assert.equal(referenceDecrypt(await read('opened.cnp'), 'second password', null), 'changed again');
+            await changePassword('second password', password);
+            await waitForState('Password changed');
 
             // Canceled, then too much time has passed since the click
             await page.evaluate(() => { (window as any).test.error = 'AbortError'; });

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* A new password is saved to the file at once
+
 ## 0.9.1-beta (2026-12-28)
 
 * The **More** menu fits in a low window and on a phone in landscape orientation
