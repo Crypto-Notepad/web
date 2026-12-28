@@ -43,8 +43,10 @@ test('finds the parameters that were changed in the settings', async () => {
             assert.equal(await decryptOldFormat(encryptOld(text, 'пароль', { hash, size, iterations: text.length < 16 ? 5000 : [1, 2, 3, 777, 5000][i % 5]! }), 'пароль'), text, `${hash} ${size}`);
         }
     }
-    // In a short note only the usual numbers are tried, otherwise a wrong password could show a few random characters
-    assert.equal(await decryptOldFormat(encryptOld('far, and long enough to be sure that it is a text', 'p', { hash: 'sha256', iterations: 12_347 }), 'p'), 'far, and long enough to be sure that it is a text');
+    // Big numbers are tried only if a person would type them
+    for (const iterations of [4999, 12_300, 65_536, 100_000]) {
+        assert.equal(await decryptOldFormat(encryptOld('some longer text of a note', 'p', { hash: 'sha256', iterations }), 'p'), 'some longer text of a note');
+    }
     assert.equal(await decryptOldFormat(encryptOld('far', 'p', { hash: 'md5', iterations: 20_000, size: 24 }), 'p'), 'far');
 });
 

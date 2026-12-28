@@ -19,10 +19,15 @@ const keySizes = [32, 24, 16];
 /** The number of repeats was typed by the user, 2 and 1000 were the standard ones */
 const maxIterations = 100_000;
 
-/** A few random characters can look like a text, so for a short note only the numbers that a person would type are tried */
+/**
+ * Only the numbers that a person would type are tried above 5000, otherwise a wrong password takes too long on a slow device.
+ * In a short note it is so for all numbers, because a few random characters can look like a text
+ */
 function isProbable(iterations: number, size: number): boolean {
-    return size >= 3 * blockSize || size > blockSize && iterations <= 5000 ||
-        iterations <= 10 || iterations % (iterations <= 10_000 ? 100 : 1000) === 0;
+    if (size === blockSize) {
+        return iterations <= 10 || iterations % (iterations <= 10_000 ? 100 : 1000) === 0;
+    }
+    return iterations <= 5000 || iterations % 100 === 0 || (iterations & (iterations - 1)) === 0;
 }
 const encoder = new TextEncoder();
 const firstIv = encoder.encode('16CHARSLONG12345');
