@@ -295,7 +295,7 @@ export function testGenerator(engine: BrowserType): void {
             const first = page.waitForEvent('download');
             await page.click('#new-password-dialog .primary');
             await first;
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             await page.click('#password-button');
             await page.fill('#change-password-dialog [name=old]', 'first');
             await page.click('#change-password-dialog .generate-password');

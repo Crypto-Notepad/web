@@ -1,4 +1,6 @@
+import { getDevice } from './device.ts';
 import { ask } from './dialogs.ts';
+import { getDownloadInfo } from './download-text.ts';
 import { load, save } from './storage.ts';
 
 let isShown = false;
@@ -10,5 +12,5 @@ export async function explainDownload(): Promise<void> {
     }
     isShown = true;
     save('download-info', 'shown');
-    await ask('The note is saved as a new file in your downloads. This browser can\'t change files, so every save makes a new one.', 'OK');
+    await ask(getDownloadInfo(getDevice()), 'OK');
 }

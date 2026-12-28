@@ -399,7 +399,7 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
             setState('Not saved');
             return false;
         }
-        state = result === 'downloaded' ? 'Downloaded' : 'Saved';
+        state = result === 'downloaded' ? 'Saved to Downloads' : 'Saved';
     }
     const textFileName = note.textFileName;
     note = { ...note, name, handle, fileContent: encrypted, password, keyFile, savedText: text, textFileName: null };
@@ -411,7 +411,7 @@ async function save(asNewFile = false, newKey: Pick<Note, 'password' | 'keyFile'
     if (newKey && !handle) {
         update();
         await ask('The new password works only in the file you have just saved. The old file still has the old password.', 'OK');
-    } else if (state === 'Downloaded') {
+    } else if (state === 'Saved to Downloads') {
         update();
         await explainDownload();
     }

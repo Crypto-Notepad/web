@@ -183,7 +183,7 @@ export function testOpened(engine: BrowserType): void {
             const download = next.waitForEvent('download');
             await next.click('#save-button');
             await download;
-            await next.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await next.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             await waitForRecords(next, ([record]) => referenceDecrypt(record!.content, password, null) === 'changed text');
             await next.reload();
             await waitForLocked(next);
