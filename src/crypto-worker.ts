@@ -1,5 +1,5 @@
 // Calculating a key takes a second and 64 MB, so it is done outside of the page. The worker is used once, then its memory is freed
-import { CnpError, decrypt, decryptSession, encrypt, readHeader, startSession } from './cnp.ts';
+import { CnpError, decrypt, decryptSession, encrypt, encryptInSession, readHeader, startSession } from './cnp.ts';
 import { decryptOldFormat, isOldFormat, needsSalt } from './old-format.ts';
 
 export interface FileInfo {
@@ -14,6 +14,11 @@ export const actions = {
     encrypt,
     /** @param salt Only for a file that needs it */
     decrypt: (file: string, password: string, keyFileHash: Uint8Array | null, salt = '') => isOldFormat(file) ? decryptOldFormat(file, password, salt) : decrypt(file, password, keyFileHash),
+    /** A file with the text, and one with its name for the copy in the browser, see drafts.ts. The key is calculated once for both */
+    encryptWithName: async (text: string, name: string, password: string, keyFileHash: Uint8Array | null) => {
+        const session = await startSession(password, keyFileHash);
+        return { file: await encryptInSession(text, session), meta: await encryptInSession(JSON.stringify({ name }), session) };
+    },
     startSession,
     decryptSession,
     /** Checks everything that can be checked without the password */

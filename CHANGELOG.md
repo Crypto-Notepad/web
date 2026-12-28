@@ -3,6 +3,7 @@
 ## Unreleased
 
 * The first stable version: it has everything from the Windows app that a browser allows
+* If saving is interrupted, for example on Android, the note can be restored
 * More commands for the toolbar: Cut, Copy, Paste, Select All, Word Wrap and others
 * Tab width, left padding, and opening links in the text with Ctrl+Click
 * The status bar can show Read-Only, Word Wrap and the time until the clipboard is cleared
