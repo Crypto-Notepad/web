@@ -82,7 +82,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const event = page.waitForEvent('download');
             await action();
             const result = await event;
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             return { name: result.suggestedFilename(), content: readFileSync(await result.path(), 'utf8') };
         }
 
@@ -1417,7 +1417,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForSelector('#message-dialog', { state: 'hidden' });
             await page.fill('#editor', 'more text');
             await page.click('#save-button');
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded' && !document.querySelector('#changed-mark:not([hidden])'));
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads' && !document.querySelector('#changed-mark:not([hidden])'));
             assert.equal(await page.isVisible('#message-dialog'), false, 'only once');
             await page.reload();
             await page.waitForSelector('#lock-panel');
@@ -1427,7 +1427,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#new-password-dialog [name=password]', password);
             await page.fill('#new-password-dialog [name=confirmation]', password);
             await page.click('#new-password-dialog .primary');
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
             assert.equal(await page.isVisible('#message-dialog'), false, 'it is remembered');
             await page.evaluate(() => { onbeforeunload = null; });
             await close(page);

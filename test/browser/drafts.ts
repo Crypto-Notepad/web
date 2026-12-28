@@ -143,7 +143,7 @@ export function testDrafts(engine: BrowserType): void {
             const download = page.waitForEvent('download');
             await action();
             await download;
-            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Downloaded');
+            await page.waitForFunction(() => document.querySelector('#state')!.textContent === 'Saved to Downloads');
         }
 
         async function restoreDialog(page: Page) {

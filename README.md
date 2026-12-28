@@ -49,7 +49,7 @@ At the first start the app asks whether to check for new versions once a day. If
 
 ## Limits
 
-* Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file.
+* Only some browsers, like Chrome and Edge on computers, can save changes to the same file. In others every saved note is downloaded as a new file. Brave can do it too, if `brave://flags/#file-system-access-api` is turned on.
 * Files saved by versions older than 2.0.0 are not supported yet. Open and save them in the latest Windows app first.
 * It can't protect an open note from malware and malicious browser extensions, or recover a forgotten password. More about it in [SECURITY.md](SECURITY.md).
 
