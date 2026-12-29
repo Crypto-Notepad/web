@@ -3,6 +3,7 @@
 ## Unreleased
 
 * The first stable version
+* The name of the file is in the status bar, and there is more place for the text
 * On a phone a file can be opened with a large icon in the middle of an empty note
 * If saving is interrupted, for example on Android, the note can be restored
 * More commands for the toolbar: Cut, Copy, Paste, Select All, Word Wrap and others
