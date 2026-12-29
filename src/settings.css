@@ -1,0 +1,477 @@
+/* Settings: the sections are on the left, the settings of the selected one are on the right. Only the settings are scrolled */
+#settings-dialog {
+    /* As in the main window: the title is like the toolbar, and the page is like the text. The groups are between them */
+    --bar: var(--panel);
+    --card: color-mix(in srgb, var(--panel) 55%, var(--field));
+
+    background: var(--field);
+    width: min(720px, calc(100% - 24px));
+    height: 570px; /* the highest section fits without scrolling, also with the larger fonts of other systems */
+    padding: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 14px;
+}
+
+#settings-dialog form {
+    display: flex;
+    height: 100%;
+}
+
+.sections {
+    flex: none;
+    width: 184px;
+    padding: 0 10px 10px;
+    overflow-y: auto;
+    border-right: 1px solid var(--divider);
+    background: var(--bar);
+}
+
+.sections h2 {
+    height: 54px;
+    margin: 0;
+    padding: 0 10px;
+}
+
+.tabs button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 38px;
+    margin-bottom: 2px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    text-align: left;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* The list on a phone cuts everything outside */
+.tabs button:focus-visible {
+    outline-offset: -2px;
+}
+
+.tabs small {
+    display: none;
+}
+
+.tabs button[aria-selected=true] {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    font-weight: 600;
+}
+
+@media (hover: hover) {
+    .tabs button:not([aria-selected=true]):hover,
+    #settings-dialog .cancel:hover,
+    #settings-back:hover {
+        background: var(--button-hover);
+    }
+}
+
+.section {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.section-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 54px;
+    padding: 0 56px 0 20px;
+}
+
+.section-head h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+#settings-back,
+#settings-dialog .cancel {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--soft);
+}
+
+#settings-back {
+    display: none;
+    place-items: center;
+}
+
+#settings-back::before {
+    width: 10px;
+    height: 10px;
+    margin-left: 4px;
+    border: solid var(--text);
+    border-width: 0 0 2px 2px;
+    transform: rotate(45deg);
+    content: "";
+}
+
+#settings-dialog .cancel {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+}
+
+#settings-dialog .cancel::before,
+#settings-dialog .cancel::after {
+    position: absolute;
+    top: 17px;
+    left: 10px;
+    width: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    rotate: 45deg;
+    content: "";
+}
+
+#settings-dialog .cancel::after {
+    rotate: -45deg;
+}
+
+/* All sections are in the same place, and each of them is scrolled by itself */
+.panels {
+    display: grid;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+}
+
+.panels > div {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding: 2px 20px 12px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    visibility: hidden;
+}
+
+.panels > .selected {
+    visibility: visible;
+}
+
+.panels section {
+    margin-bottom: 16px;
+}
+
+.panels section:last-child {
+    margin-bottom: 0;
+}
+
+/* Some browsers support none of the settings of a group */
+.panels section:not(:has(.option:not([hidden]))) {
+    display: none;
+}
+
+.panels h4 {
+    margin: 0 0 6px;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.panels p {
+    margin: 0 0 10px;
+}
+
+.links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+}
+
+.about {
+    margin: 4px 0 20px;
+    text-align: center;
+}
+
+.about img {
+    display: block;
+    margin: 0 auto 8px;
+}
+
+.about strong {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 17px;
+}
+
+.about .links {
+    justify-content: center;
+    margin: 0;
+}
+
+.card {
+    border: 1px solid var(--divider);
+    border-radius: 10px;
+    background: var(--card);
+}
+
+/* The name and the explanation are on the left, the list, the switch or the button is on the right */
+.option {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    align-items: center;
+    gap: 0 14px;
+    min-height: 48px;
+    padding: 6px 14px;
+}
+
+.option:not([hidden]) ~ .option {
+    border-top: 1px solid var(--divider);
+}
+
+.option small {
+    grid-column: 1;
+    margin-top: 1px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.option small.warning {
+    color: var(--error);
+}
+
+.option > :nth-child(2) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.option:not(:has(small:not([hidden]))) > :nth-child(2) {
+    grid-row: 1;
+}
+
+.option :is(select, input[type="text"], button, .button) {
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+
+.option :is(select, input[type="text"]) {
+    width: 172px;
+    padding: 0 8px;
+    background: var(--field);
+}
+
+/* Only short values, so there is more place for the explanations */
+#security-settings select {
+    width: 130px;
+}
+
+.option :is(select, input[type="text"]):focus {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: 0;
+}
+
+.option :is(button, .button) {
+    padding: 0 14px;
+    background: var(--button);
+}
+
+.option .button {
+    display: grid;
+    place-items: center;
+    color: inherit;
+    text-decoration: none;
+}
+
+@media (hover: hover) {
+    .option :is(button, .button):hover {
+        background: var(--button-hover);
+    }
+}
+
+.pair {
+    display: flex;
+    gap: 8px;
+}
+
+/* A switch */
+.option input[type="checkbox"] {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--button);
+    appearance: none;
+    cursor: pointer;
+}
+
+.option input[type="checkbox"]::before {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--soft);
+    content: "";
+    transition: translate 0.12s;
+}
+
+.option input[type="checkbox"]:checked {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.option input[type="checkbox"]:checked::before {
+    background: var(--accent-text);
+    translate: 18px;
+}
+
+.option input[type="checkbox"]:disabled {
+    opacity: 0.5;
+}
+
+/* The colors of the system, which replaces the backgrounds */
+@media (forced-colors: active) {
+    .option input[type="checkbox"] {
+        appearance: auto;
+    }
+}
+
+#update-state:empty::before {
+    content: "Look for a new version now";
+}
+
+/* Big enough for a finger */
+@media (pointer: coarse), (max-width: 640px) {
+    .option :is(select, input[type="text"], button, .button) {
+        height: 38px;
+    }
+
+    .option :is(select, input[type="text"]) {
+        font-size: 16px; /* iPhone enlarges the page if it is smaller */
+    }
+}
+
+/* On a phone the list of the sections and the opened section are two screens */
+@media (max-width: 640px) {
+    #settings-dialog {
+        inset: var(--top) 0 auto;
+        width: 100%;
+        max-width: none;
+        height: var(--height);
+        max-height: none;
+        margin: 0;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        border: 0;
+        border-radius: 0;
+    }
+
+    #settings-dialog:not(.opened) .section,
+    #settings-dialog.opened .sections {
+        display: none;
+    }
+
+    /* The list is seen under the section that is moved with a finger, see swipe.ts */
+    #settings-dialog.opened.swiped .sections {
+        display: block;
+    }
+
+    #settings-dialog.opened.swiped .section {
+        position: absolute;
+        inset: 0;
+        background: var(--field);
+        box-shadow: 0 0 24px rgb(0 0 0 / 30%);
+    }
+
+    #settings-dialog .cancel {
+        color: var(--text);
+        top: calc(8px + env(safe-area-inset-top));
+        right: calc(8px + env(safe-area-inset-right));
+    }
+
+    .sections {
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+
+    .sections h2,
+    .section-head {
+        height: 52px;
+        padding: 0 52px 0 16px;
+        border-bottom: 1px solid var(--divider);
+        background: var(--bar);
+    }
+
+    .section-head {
+        padding-left: 6px;
+    }
+
+    #settings-back {
+        display: grid;
+    }
+
+    .tabs {
+        margin: 16px;
+        border: 1px solid var(--divider);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--card);
+        }
+
+    .tabs button {
+        gap: 14px;
+        min-height: 62px;
+        margin: 0;
+        padding: 8px 14px;
+        border-radius: 0;
+        font-size: 15px;
+    }
+
+    .tabs button + button {
+        border-top: 1px solid var(--divider);
+    }
+
+    .tabs button[aria-selected=true] {
+        background: none;
+        font-weight: inherit;
+    }
+
+    .tabs small {
+        display: block;
+        color: var(--soft);
+        font-size: 13px;
+    }
+
+    .tabs button::after {
+        width: 8px;
+        height: 8px;
+        margin-left: auto;
+        border: solid var(--soft);
+        border-width: 2px 2px 0 0;
+        transform: rotate(45deg);
+        content: "";
+    }
+
+    .panels > div {
+        padding: 16px 16px 4px;
+    }
+
+    .option {
+        min-height: 54px;
+    }
+
+    .option :is(select, input[type="text"]) {
+        width: 186px;
+    }
+}

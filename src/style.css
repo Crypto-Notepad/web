@@ -2,6 +2,7 @@
 @import "./editor.css";
 @import "./generator.css";
 @import "./more-menu.css";
+@import "./settings.css";
 @import "./theme.css";
 
 /* The colors are the same as in the light and dark themes of the Windows app */
@@ -274,91 +275,155 @@ main {
     }
 }
 
-/* Find and replace */
+/* Find and replace. On a phone: the field with the arrows, the replacement, then the options. The panel grows up, so the button of the replacement stays under the finger */
 #find-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px 6px;
-}
-
-.find-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr repeat(3, 40px);
+    gap: 6px 4px;
     align-items: center;
-    gap: 4px;
+    padding: 6px 8px;
 }
 
-.find-row input[type="text"] {
-    flex: 1;
+#find-panel input[type="text"] {
+    width: 100%;
     min-width: 0;
     height: 36px;
-    padding: 0 8px;
+    padding: 0 10px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--field);
     font-size: 16px; /* iPhone enlarges the page if it is smaller */
 }
 
-.find-row input[type="text"]:focus {
+#find-panel input[type="text"]:focus {
     border-color: var(--accent);
     outline: 1px solid var(--accent);
     outline-offset: 0;
 }
 
-.find-row button {
+#find-panel button,
+.find-option {
+    display: flex;
     flex: none;
-    min-width: 36px;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
     height: 36px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--button);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
     font-size: 14px;
 }
 
-.find-row .find-toggle {
-    font-size: 16px;
-}
-
-.find-row button:disabled,
-.find-row input:disabled {
+#find-panel :disabled {
     opacity: 0.5;
 }
 
-.find-row #find-close,
-.find-row .find-toggle {
-    border-color: transparent;
-    background: none;
-}
-
-.find-toggle.on {
-    transform: rotate(90deg);
-}
-
+.find-options,
 #replace-row {
-    padding-left: 40px; /* under the field, not under the button */
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 4px;
 }
 
 .find-options {
-    font-size: 14px;
+    order: 1;
+    margin: -2px 0;
 }
 
-.find-options .check {
-    gap: 6px;
-    min-height: 32px;
-    margin: 0 6px 0 0;
+#find-panel #find-close {
+    font-size: 18px;
 }
 
-.find-options .check input {
-    width: 18px;
-    height: 18px;
+/* The arrows are drawn as the one of the settings */
+.find-arrow::before,
+#replace-toggle::before {
+    width: 9px;
+    height: 9px;
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    content: "";
+}
+
+#find-previous::before {
+    margin-top: 5px;
+    transform: rotate(-135deg);
+}
+
+#find-next::before {
+    margin-top: -5px;
+    transform: rotate(45deg);
+}
+
+#replace-toggle {
+    gap: 8px;
+}
+
+#find-panel #replace-toggle {
+    padding: 0 10px 0 6px;
+}
+
+#replace-toggle::before {
+    width: 7px;
+    height: 7px;
+    transform: rotate(-45deg);
+}
+
+#replace-toggle.on::before {
+    margin-top: -4px;
+    transform: rotate(45deg);
+}
+
+.find-option {
+    position: relative;
+    color: var(--soft);
+    font-weight: 600;
+}
+
+/* It is over the letters, so the whole button is the switch */
+.find-option input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.find-option:has(:checked) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: inherit;
+}
+
+.find-option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+}
+
+.whole-word {
+    position: relative;
+}
+
+.whole-word::after {
+    position: absolute;
+    inset: auto -3px -2px;
+    height: 4px;
+    border: solid currentcolor;
+    border-width: 0 1.5px 1.5px;
+    content: "";
 }
 
 #find-status {
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    padding: 0 4px;
     color: var(--soft);
+    font-size: 14px;
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -368,9 +433,116 @@ main {
     color: var(--error);
 }
 
+#replace-row input {
+    flex: 1;
+}
+
+.replace-buttons {
+    display: flex;
+    gap: 4px;
+}
+
+#find-panel .replace-buttons button {
+    padding: 0 12px;
+    border-color: var(--line);
+    background: var(--button);
+}
+
 @media (hover: hover) {
-    .find-row button:hover:enabled {
+    #find-panel button:hover:enabled,
+    .find-option:not(:has(:checked)):hover {
         background: var(--button-hover);
+    }
+}
+
+/* One line: everything is next to the field, and the replacement is exactly under it */
+@media (min-width: 641px) {
+    #find-panel {
+        grid-template-columns: 36px minmax(0, 420px) repeat(4, 36px) minmax(150px, 1fr) 36px;
+    }
+
+    .find-options,
+    #replace-row:not([hidden]) {
+        display: contents;
+    }
+
+    #find-panel > *,
+    .find-options > * {
+        grid-row: 1;
+    }
+
+    #find-panel button,
+    .find-option {
+        min-width: 36px;
+    }
+
+    #replace-toggle span {
+        display: none;
+    }
+
+    #find-panel #replace-toggle {
+        grid-column: 1;
+        padding: 0;
+    }
+
+    /* It is as high as both lines, so the second click at the same place closes the replacement */
+    #find-panel #replace-toggle.on {
+        grid-row: 1 / 3;
+        align-self: stretch;
+        height: auto;
+    }
+
+    #find-input {
+        grid-column: 2;
+    }
+
+    #find-case-option {
+        grid-column: 3;
+    }
+
+    #find-word-option {
+        grid-column: 4;
+    }
+
+    #find-previous {
+        grid-column: 5;
+    }
+
+    #find-next {
+        grid-column: 6;
+    }
+
+    #find-status {
+        grid-column: 7;
+        text-align: left;
+    }
+
+    #find-close {
+        grid-column: 8;
+    }
+
+    #replace-input {
+        grid-row: 2;
+        grid-column: 2;
+    }
+
+    .replace-buttons {
+        grid-row: 2;
+        grid-column: 3 / -1;
+    }
+}
+
+/* With a mouse nothing has to be large */
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+    #find-panel input[type="text"],
+    #find-panel button,
+    .find-option {
+        height: 32px;
+        font-size: 14px;
+    }
+
+    #find-panel #find-close {
+        font-size: 14px;
     }
 }
 
@@ -416,8 +588,29 @@ footer > * {
     padding: 0 8px;
 }
 
-footer > span {
+footer > :not(#state) {
     border-left: 1px solid var(--line);
+}
+
+/* Without the status bar only its messages are shown, over the page, so the text doesn't move */
+:root[data-status-bar="off"] body {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+:root[data-status-bar="off"] footer:not(.message),
+:root[data-status-bar="off"] footer > :not(#state) {
+    display: none;
+}
+
+:root[data-status-bar="off"] footer {
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
+    padding: 6px 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
 }
 
 /* The name of the file. If the place is not enough, it is shortened first */
@@ -684,51 +877,6 @@ fieldset:disabled button,
     overflow-wrap: anywhere;
 }
 
-#settings-dialog {
-    width: min(520px, calc(100% - 24px));
-    font-size: 14px;
-}
-
-#settings-dialog p {
-    margin: 0 0 8px;
-}
-
-.tabs {
-    display: flex;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--divider);
-}
-
-.tabs button {
-    flex: 1;
-    min-height: 40px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: var(--soft);
-}
-
-.tabs button[aria-selected=true] {
-    border-color: var(--accent);
-    color: inherit;
-    font-weight: 600;
-}
-
-/* All tabs are in the same place, so the window has the height of the highest one and doesn't jump */
-.panels {
-    display: grid;
-}
-
-.panels > div {
-    grid-area: 1 / 1;
-    min-width: 0;
-    visibility: hidden;
-}
-
-.panels > .selected {
-    visibility: visible;
-}
-
 #update-dialog {
     width: min(440px, calc(100% - 24px));
     font-size: 14px;
@@ -750,76 +898,6 @@ fieldset:disabled button,
     margin-bottom: 6px;
 }
 
-/* The Close button stays on the screen of a phone */
-#settings-dialog .group {
-    margin-top: 14px;
-    padding-top: 2px;
-    border-top: 1px solid var(--divider);
-}
-
-#settings-dialog .group h3 {
-    margin: 8px 0 8px;
-}
-
-/* The name and the explanation are on the left, the list or the checkbox is on the right */
-.option {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0 14px;
-    min-height: 40px;
-    margin-bottom: 10px;
-}
-
-.option small {
-    grid-column: 1;
-    color: var(--soft);
-    font-size: 13px;
-    line-height: 1.35;
-}
-
-.option :is(select, input) {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-}
-
-.option:not(:has(small)) :is(select, input) {
-    grid-row: 1;
-}
-
-.option select {
-    width: 180px;
-    height: 36px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--field);
-    font-size: 16px; /* iPhone enlarges the page if it is smaller */
-}
-
-#security-settings select {
-    width: 130px;
-}
-
-.option select:focus {
-    border-color: var(--accent);
-    outline: 1px solid var(--accent);
-    outline-offset: 0;
-}
-
-#settings-dialog .group > .buttons {
-    margin-top: 8px;
-}
-
-#settings-dialog form > .buttons:last-child {
-    position: sticky;
-    bottom: -20px;
-    margin: 12px -20px -20px;
-    padding: 10px 20px;
-    border-top: 1px solid var(--divider);
-    background: var(--window);
-}
-
 .check {
     display: flex;
     align-items: center;
@@ -828,15 +906,13 @@ fieldset:disabled button,
     margin-bottom: 4px;
 }
 
-.check input,
-.option input {
+.check input {
     flex: none;
     width: 20px;
     height: 20px;
     accent-color: var(--accent);
 }
 
-#update-state:empty,
 #update-changes:empty {
     display: none;
 }
@@ -900,12 +976,6 @@ fieldset:disabled button,
 
 #update-checksum {
     overflow-wrap: anywhere;
-}
-
-.links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
 }
 
 a {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Device } from '../../src/device.ts';
 import { formatDateTime } from '../../src/editing.ts';
-import { defaults, fonts, parseSettings, sizes } from '../../src/editor-settings.ts';
+import { defaults, fonts, getFontFamily, parseSettings, sizes } from '../../src/editor-settings.ts';
 import { needsGuard } from '../../src/zoom-guard.ts';
 
 const stored = (values: Record<string, string>) => (name: string) => values[name] ?? null;
@@ -10,11 +10,11 @@ const stored = (values: Record<string, string>) => (name: string) => values[name
 describe('settings of the editor', () => {
     test('are the standard ones if nothing is saved', () => {
         assert.deepEqual(parseSettings(stored({})), defaults);
-        assert.deepEqual(defaults, { font: 'system', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false });
+        assert.deepEqual(defaults, { font: 'system', ownFontName: '', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false });
     });
 
     test('are read from the saved values', () => {
-        assert.deepEqual(parseSettings(stored({ 'editor-font': 'mono', 'editor-size': '24', 'editor-tab-width': '4', 'editor-padding': '0', 'editor-wrap': 'no', 'editor-right-to-left': 'yes' })), { font: 'mono', size: 24, tabWidth: 4, padding: 0, wrap: false, rightToLeft: true });
+        assert.deepEqual(parseSettings(stored({ 'editor-font': 'mono', 'editor-size': '24', 'editor-tab-width': '4', 'editor-padding': '0', 'editor-wrap': 'no', 'editor-right-to-left': 'yes' })), { font: 'mono', ownFontName: '', size: 24, tabWidth: 4, padding: 0, wrap: false, rightToLeft: true });
     });
 
     test('ignore wrong values', () => {
@@ -22,6 +22,15 @@ describe('settings of the editor', () => {
         assert.equal(parseSettings(stored({ 'editor-font': 'toString' })).font, 'system', 'a name from Object');
         assert.equal(parseSettings(stored({ 'editor-size': 'NaN' })).size, 16);
         assert.equal(parseSettings(stored({ 'editor-size': '' })).size, 16);
+    });
+
+    test('use the name of an installed font, and nothing in it can end the string of the style', () => {
+        const { font, ownFontName } = parseSettings(stored({ 'editor-font': 'own', 'editor-own-font': ' Comic Sans MS ' }));
+        assert.deepEqual([font, ownFontName], ['own', 'Comic Sans MS']);
+        assert.equal(getFontFamily({ font, ownFontName }), `"Comic Sans MS", ${fonts.system.family}`);
+        assert.equal(getFontFamily({ font: 'own', ownFontName: '' }), fonts.system.family);
+        assert.equal(getFontFamily({ font: 'own', ownFontName: 'a"; } \\\n\'b' }), `"a; } b", ${fonts.system.family}`);
+        assert.equal(getFontFamily({ font: 'mono', ownFontName: 'Arial' }), fonts.mono.family);
     });
 
     test('offer only the standard size, and fonts that every device has', () => {

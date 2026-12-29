@@ -17,6 +17,9 @@ export interface StatusInfo {
 const standard = 'name,length,lines,-size,-modified,-readonly,-wrap,-clipboard';
 const names = standard.split(',').map((name) => name.replace('-', ''));
 
+/** How long a message is shown if the status bar is hidden */
+const messageTime = 4000;
+
 let shown = new Set<string>();
 let info: StatusInfo | null = null;
 /** Counting the bytes of a big file on every key is slow */
@@ -71,15 +74,36 @@ export function showStatus(newInfo: StatusInfo | null): void {
     show();
 }
 
+/** Without the status bar its messages are shown over the page for a moment, otherwise nobody would know that the note is not saved */
+function startMessages(footer: HTMLElement): void {
+    const state = get('#state');
+    let hideTimer = 0;
+    new MutationObserver(() => {
+        clearTimeout(hideTimer);
+        const text = state.textContent!;
+        footer.classList.toggle('message', text !== 'Ready');
+        if (!text.endsWith('…')) { // it is not finished yet
+            hideTimer = window.setTimeout(() => footer.classList.remove('message'), messageTime);
+        }
+    }).observe(state, { childList: true });
+}
+
 export function startStatusBar(): void {
     const checkboxes = names.map((name) => get<HTMLInputElement>(`#show-${name}`));
     const footer = document.querySelector('footer')!;
+    const isShown = get<HTMLInputElement>('#show-status-bar');
+    startMessages(footer);
     new ResizeObserver(() => document.documentElement.style.setProperty('--footer', `${footer.offsetHeight}px`)).observe(footer);
     const read = () => {
+        isShown.checked = load('show-status-bar') !== 'no';
+        document.documentElement.dataset.statusBar = isShown.checked ? 'on' : 'off';
         shown = new Set(parseItems(load('status-bar') ?? standard, names, (name) => name === 'name').filter(({ isShown }) => isShown).map(({ name }) => name));
         // More items than the standard ones don't fit in one line of a phone
         footer.classList.toggle('long', names.slice(3).some((name) => shown.has(name)));
-        checkboxes.forEach((checkbox, i) => { checkbox.checked = shown.has(names[i]!); });
+        checkboxes.forEach((checkbox, i) => {
+            checkbox.checked = shown.has(names[i]!);
+            checkbox.disabled = !isShown.checked;
+        });
         get('footer h1').hidden = !shown.has('name'); // it is written by main.ts, also for a locked note
         show();
         showClipboard();
@@ -90,11 +114,15 @@ export function startStatusBar(): void {
             read();
         });
     }
+    isShown.addEventListener('change', () => {
+        save('show-status-bar', isShown.checked ? 'yes' : 'no');
+        read();
+    });
     watchClipboard(showClipboard);
     document.addEventListener(changeEvent, show); // word wrap
-    registerSettings({ names: ['status-bar'], show: read });
+    registerSettings({ names: ['status-bar', 'show-status-bar'], show: read });
     addEventListener('storage', (event) => {
-        if (event.key === 'crypto-notepad-status-bar') {
+        if (event.key === 'crypto-notepad-status-bar' || event.key === 'crypto-notepad-show-status-bar') {
             read();
         }
     });

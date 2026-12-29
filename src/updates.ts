@@ -55,7 +55,7 @@ async function check(): Promise<Update | null> {
 export interface UpdatesHost {
     /** Asks about the changes that are not saved. False if the user doesn't want to update now */
     prepare(): Promise<boolean>;
-    reload(): void;
+    reload(): Promise<void>;
 }
 
 export async function startUpdates(host: UpdatesHost): Promise<void> {
@@ -146,7 +146,7 @@ export async function startUpdates(host: UpdatesHost): Promise<void> {
         installError.textContent = '';
         try {
             await askWorker('install');
-            host.reload();
+            await host.reload();
         } catch (error) {
             installError.textContent = getErrorText(error);
             installButton.textContent = 'Update';

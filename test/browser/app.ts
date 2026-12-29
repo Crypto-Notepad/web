@@ -5,6 +5,7 @@ import { after, before, describe, test as addTest } from 'node:test';
 import type { Browser, BrowserContextOptions, BrowserType, Page } from 'playwright';
 import { hashKeyFile, readSample, referenceDecrypt, referenceEncrypt, samplePassword, sampleText } from '../reference.ts';
 import { dist, startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'Їжак 1';
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -629,6 +630,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#settings-button');
             // A list with the focus is opened by iPhone
             assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2');
+            await openSection(page, 'general');
             await page.selectOption('#theme-select', 'light');
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
             await page.reload();
@@ -651,6 +653,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             };
             const standard = await getColors();
             await page.click('#settings-button');
+            await openSection(page, 'general');
             await page.click('#theme-edit');
             assert.equal(await page.isVisible('#settings-dialog'), false, 'the page is seen');
             assert.equal(await page.inputValue('#theme-name'), 'Dark');
@@ -685,7 +688,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await page.isDisabled('#theme-new'), true);
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]'); // back in the settings
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
+            assert.deepEqual(await getOptions(), ['Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
             // With three themes the standard ones can only be selected
             await page.selectOption('#theme-select', 'light');
             assert.equal(await page.evaluate(() => document.documentElement.getAttribute('style')?.includes('--panel') ?? false), false);
@@ -699,10 +702,12 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.deepEqual(await getColors(), own, 'remembered');
             // The reset returns to the standard theme, and doesn't delete the themes
             await page.click('#settings-button');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => !document.documentElement.hasAttribute('data-custom-theme'));
             assert.deepEqual(await getColors(), standard);
+            await openSection(page, 'general');
             await page.selectOption('#theme-select', 'My theme 2');
             await page.click('#theme-edit');
             await page.click('#theme-delete');
@@ -710,12 +715,68 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#theme-name')!.value === 'Dark');
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]');
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme']);
+            assert.deepEqual(await getOptions(), ['Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme']);
             assert.deepEqual(await getColors(), standard);
             // Damaged settings do no harm
             await page.evaluate(() => { localStorage.setItem('crypto-notepad-themes', 'x:1/%E0:2'); localStorage.setItem('crypto-notepad-theme', 'x'); });
             await page.reload();
             assert.deepEqual(await getColors(), standard);
+            await close(page);
+        });
+
+        test('the theme is the same as on the device until the user selects one', async () => {
+            const page = await openApp(server.url, { colorScheme: 'dark' });
+            const getThemes = async () => [await page.inputValue('#theme-select'), await page.evaluate(() => document.documentElement.dataset.theme)];
+            assert.deepEqual(await getThemes(), ['dark', 'dark']);
+            await page.emulateMedia({ colorScheme: 'light' });
+            await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+            assert.deepEqual(await getThemes(), ['light', 'light']);
+            await page.click('#settings-button');
+            await openSection(page, 'general');
+            await page.selectOption('#theme-select', 'dark');
+            await page.reload();
+            assert.deepEqual(await getThemes(), ['dark', 'dark']);
+            await page.click('#settings-button');
+            await openSection(page, 'all');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+            assert.deepEqual(await getThemes(), ['light', 'light']);
+            await close(page);
+        });
+
+        test('the additional themes are remembered, are not mixed with the themes of the user, and can be copied', async () => {
+            const page = await openApp();
+            const getBack = () => page.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor);
+            const codes = 'FFFFFF,000000,FFFFFF,F0F0F0,ABCDEF,000000,F0F0F0,000000,F0F0F0,000000,F0F0F0,000000';
+            await page.evaluate((codes) => localStorage.setItem('crypto-notepad-themes', `Paper:${codes}`), codes);
+            await page.reload();
+            await page.click('#settings-button');
+            await openSection(page, 'general');
+            for (const [name, color, scheme] of [['paper', 'rgb(252, 246, 232)', 'light'], ['midnight', 'rgb(18, 25, 41)', 'dark'], ['black', 'rgb(0, 0, 0)', 'dark']] as const) {
+                await page.selectOption('#theme-select', `standard-${name}`);
+                assert.equal(await getBack(), color);
+                assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), scheme);
+            }
+            await page.selectOption('#theme-select', { value: 'Paper' });
+            assert.equal(await getBack(), 'rgb(171, 205, 239)', 'the theme of the user');
+            await page.selectOption('#theme-select', 'standard-black');
+            await page.reload();
+            assert.equal(await getBack(), 'rgb(0, 0, 0)');
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            assert.equal(await page.inputValue('#theme-name'), 'Black');
+            assert.equal(await page.isDisabled('#theme-delete'), true);
+            await page.getByLabel('Editor, text, code of the color').fill('#00FF00');
+            await page.getByLabel('Editor, text, code of the color').press('Tab');
+            assert.equal(await page.inputValue('#theme-name'), 'My theme');
+            assert.equal(await getBack(), 'rgb(0, 0, 0)');
+            await page.fill('#theme-name', 'midnight');
+            await page.press('#theme-name', 'Tab');
+            assert.equal(await page.textContent('#theme-dialog .error'), 'This name is already used.');
+            await page.click('#theme-dialog .cancel');
+            await page.selectOption('#theme-select', 'light');
+            assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-custom-theme')), false);
             await close(page);
         });
 
@@ -736,6 +797,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.reload();
             assert.deepEqual(await getIcons(), seen[2]);
             await page.click('#settings-button');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.documentElement.dataset.icons === 'color');
@@ -747,21 +809,22 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             await page.fill('#editor', text);
             await page.click('#settings-button');
+            await openSection(page, 'general');
             await page.click('#theme-edit');
             await page.getByLabel('Editor, background, code of the color').fill('#010203');
             await page.keyboard.press('Tab');
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]');
             await page.selectOption('#icons-select', 'tabler');
-            await page.click('#editor-tab');
+            await openSection(page, 'editor');
             await page.selectOption('#editor-size', '24');
-            await page.click('#security-tab');
+            await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
-            await page.click('#files-tab');
-            await page.uncheck('#keep-changes');
-            await page.click('#about-tab');
+            await openSection(page, 'files');
+            await page.uncheck('#keep-note');
+            await openSection(page, 'about');
             await page.check('#check-updates');
-            await page.click('#general-tab');
+            await openSection(page, 'all');
             const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-settings')]);
             assert.equal(file.suggestedFilename(), 'Crypto Notepad settings.json');
             const content = readFileSync(await file.path(), 'utf8');
@@ -771,9 +834,9 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const other = await openApp();
             await other.fill('#editor', text);
             await other.click('#settings-button');
-            await other.click('#security-tab');
+            await openSection(other, 'security');
             await other.selectOption('#lock-hidden', '60');
-            await other.click('#general-tab');
+            await openSection(other, 'all');
             const importFile = async (content: string) => {
                 await select(other, '#import-settings', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(content) });
                 await other.waitForSelector('#message-dialog[open]');
@@ -783,22 +846,22 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await other.click('#message-dialog .primary');
             assert.match(await importFile(content), /^Replace all settings/);
             await other.click('#message-dialog button:first-child');
-            assert.equal(await other.inputValue('#theme-select'), 'system');
+            assert.equal(await other.inputValue('#theme-select'), 'light', 'as on the device');
             await importFile(content);
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
             const getState = (target: Page) => target.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#settings-dialog select')].map((element) => element.value).join());
             const state = await getState(other);
-            assert.equal(state, 'My theme,tabler,system,24,8,12,key,15,off,0');
+            assert.equal(state, 'My theme,tabler,system,24,key,8,12,15,off,0');
             assert.equal(await other.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor), 'rgb(1, 2, 3)');
-            assert.equal(await other.isChecked('#keep-changes'), true);
+            assert.equal(await other.isChecked('#keep-note'), true);
             assert.equal(await other.isChecked('#check-updates'), false);
             assert.equal(await getText(other), text);
             // Wrong values are the same as a damaged storage: the standard ones are used
             await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
-            assert.equal(await getState(other), 'system,color,system,16,8,12,key,0,off,0');
+            assert.equal(await getState(other), 'light,color,system,16,key,8,12,0,off,0');
             assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
             await close(other);
             await close(page);
@@ -807,6 +870,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         const getToolbar = (page: Page) => page.evaluate(() => ['#toolbar > button', '#more-menu button'].map((selector) => [...document.querySelectorAll<HTMLElement>(selector)].filter((button) => !button.hidden && !button.hasAttribute('data-off')).map((button) => button.id.replace('-button', '')).join()));
         const openToolbarSettings = async (page: Page) => {
             await page.click('#settings-button');
+            await openSection(page, 'general');
             await page.click('#toolbar-edit');
             await page.waitForSelector('#toolbar-dialog[open]');
         };
@@ -1034,22 +1098,75 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                         if (node instanceof HTMLElement && node.className === 'ios-bar') {
                             (window as any).strips.push([getComputedStyle(node).backgroundColor, node.offsetWidth, node.offsetHeight].join(' '));
                         }
-                    }))).observe(document.body, { childList: true });
+                    }))).observe(document.body, { childList: true, subtree: true });
                 });
                 await page.click('#settings-button');
+                await openSection(page, 'general');
                 await page.selectOption('#theme-select', 'light');
-                await page.selectOption('#theme-select', 'system');
+                assert.equal(await page.getAttribute('meta[name=theme-color]', 'content'), '#f0f0f0');
+                await page.selectOption('#theme-select', 'dark');
+                await page.click('#settings-dialog .cancel');
+                await page.waitForFunction(() => document.querySelector('meta[name=theme-color]')!.getAttribute('content') === '#2d2d2d');
                 await page.waitForFunction(() => !document.querySelector('.ios-bar'));
                 assert.deepEqual(await page.evaluate(() => (window as any).strips), isPhone ? ['rgb(240, 240, 240) 390 16', 'rgb(45, 45, 45) 390 16'] : []);
-                assert.equal(await page.getAttribute('meta[name=theme-color]', 'content'), '#2d2d2d');
                 await close(page);
             }
+        });
+
+        test('the status bar shows the progress of saving, the result, and then Ready again', async () => {
+            const page = await openApp();
+            await open(page, referenceEncrypt('text', password, null), password);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.evaluate(() => {
+                const state = document.querySelector('#state')!;
+                const shown: [string, number][] = (window as any).shown = [];
+                new MutationObserver(() => shown.push([state.textContent!, performance.now()])).observe(state, { childList: true });
+            });
+            await page.fill('#editor', 'changed');
+            await download(page, () => page.click('#save-button'));
+            const getShown = () => page.evaluate(() => (window as any).shown) as Promise<[string, number][]>;
+            await page.waitForFunction(() => (window as any).shown.some(([text]: [string]) => text === 'Saved to Downloads') && document.querySelector('#state')!.textContent === 'Ready');
+            const shown = (await getShown()).slice(-3);
+            assert.deepEqual(shown.map(([text]) => text), ['Encrypting…', 'Saved to Downloads', 'Ready']);
+            assert.ok(shown[1]![1] - shown[0]![1] >= 600, 'the progress can be read');
+            assert.ok(shown[2]![1] - shown[1]![1] >= 3500, 'the result can be read');
+            await close(page);
+        });
+
+        test('the status bar can be hidden, but its messages are still shown', async () => {
+            const page = await openApp();
+            const getHeight = () => page.evaluate(() => document.querySelector('main')!.clientHeight);
+            const height = await getHeight();
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            assert.equal(await page.isChecked('#show-status-bar'), true);
+            await page.uncheck('#show-status-bar');
+            assert.equal(await page.isDisabled('#show-length'), true);
+            await page.click('#toolbar-dialog .cancel');
+            await page.click('#settings-dialog .cancel');
+            assert.equal(await page.isVisible('footer'), false);
+            const hidden = await getHeight();
+            assert.ok(hidden > height);
+            await page.reload();
+            assert.equal(await page.isVisible('footer'), false, 'remembered');
+            await page.evaluate(() => { document.querySelector('#state')!.textContent = 'Not saved'; });
+            await page.waitForSelector('#state', { state: 'visible' });
+            assert.equal(await page.isVisible('#length'), false);
+            assert.equal(await getHeight(), hidden, 'the text does not move');
+            await page.waitForSelector('#state', { state: 'hidden' });
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            await page.check('#show-status-bar');
+            assert.equal(await page.isVisible('#length'), true);
+            assert.equal(await getHeight(), height);
+            await close(page);
         });
 
         test('the items of the status bar are selected', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
             const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > :not(h1, #read-only-tag)')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
             assert.deepEqual(await getStatus(), ['Ready', 'Length: 0', 'Lines: 1']);
+            assert.equal(await page.evaluate(() => document.querySelector('footer')!.firstElementChild!.id), 'state', 'the state is the first one');
             await openToolbarSettings(page);
             // The name of the file can be hidden too, and it is shown to those who selected the items before it was there
             assert.equal(await page.isVisible('footer h1'), true);
@@ -1247,6 +1364,29 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('the panel takes one line on a computer, and the replacement is under the field', async () => {
+            for (const { width, lines } of [{ width: 1100, lines: 1 }, { width: 660, lines: 1 }, { width: 360, lines: 2 }]) {
+                const page = await openApp(server.url, { viewport: { width, height: 500 } });
+                await page.click('#find-button');
+                const getRows = () => page.evaluate(() => new Set([...document.querySelectorAll<HTMLElement>('#find-panel :is(button:not(#replace-toggle), label, input[type=text])')]
+                    .filter((element) => element.offsetParent).map((element) => Math.round(element.getBoundingClientRect().top + element.offsetHeight / 2))).size);
+                assert.equal(await getRows(), lines);
+                await page.click('#replace-toggle');
+                assert.equal(await getRows(), lines + 1, 'one line more');
+                const [find, replace] = await page.evaluate(() => ['#find-input', '#replace-input'].map((selector) => document.querySelector(selector)!.getBoundingClientRect()).map(({ left, right }) => [Math.round(left), Math.round(right)]));
+                assert.equal(find![0], replace![0]);
+                assert.ok(lines > 1 || find![1] === replace![1], 'the same width');
+                // The panel grows up, but the next click at the same place closes the replacement
+                await page.click('#replace-toggle');
+                const box = (await page.locator('#replace-toggle').boundingBox())!;
+                for (const isShown of [true, false, true, false]) {
+                    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+                    assert.equal(await page.isVisible('#replace-row'), isShown);
+                }
+                await close(page);
+            }
+        });
+
         test('uses the shortcuts of a Mac', async () => {
             const page = await openApp();
             await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
@@ -1332,12 +1472,9 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await openReplace(page);
             await page.keyboard.type('ONE');
             await page.fill('#replace-input', 'a<b');
-            await page.click('#replace-button');
-            assert.equal(await getSelection(page), 'one@0', 'the first click finds the match');
-            assert.equal(await getText(page), 'one two one\ntwo one');
             assert.equal(await isChanged(page), false);
             await page.click('#replace-button');
-            assert.equal(await getText(page), 'a<b two one\ntwo one');
+            assert.equal(await getText(page), 'a<b two one\ntwo one', 'the first click replaces');
             assert.equal(await getSelection(page), 'one@8');
             assert.equal(await getStatus(page), '1 of 2');
             assert.equal(await isChanged(page), true);
@@ -1359,8 +1496,6 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#find-input', 'two');
             await page.fill('#replace-input', 'X');
             await page.keyboard.press('Enter');
-            assert.equal(await getSelection(page), 'two@4');
-            await page.keyboard.press('Enter');
             assert.equal(await getText(page), 'one X one\ntwo one');
             assert.equal(await getSelection(page), 'two@10');
             assert.equal(await getFocus(page), 'replace-input');
@@ -1370,6 +1505,16 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#find-input', 'xyz');
             await page.click('#replace-all-button');
             assert.equal(await getStatus(page), 'Not found');
+            const before = await getText(page);
+            await page.click('#replace-button');
+            assert.equal(await getStatus(page), 'Not found');
+            for (const button of ['#replace-button', '#replace-all-button']) {
+                await page.fill('#find-input', '');
+                await page.click(button);
+                assert.equal(await getStatus(page), 'Enter the text to find');
+                assert.equal(await getFocus(page), 'find-input');
+            }
+            assert.equal(await getText(page), before);
             await close(page);
         });
 
@@ -1469,7 +1614,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         /** Changes the settings of the editor in the window of the settings */
         async function setEditor(page: Page, options: EditorOptions) {
             await page.click('#settings-button');
-            await page.click('#editor-tab');
+            await openSection(page, 'editor');
             if (options.font) {
                 await page.selectOption('#editor-font', options.font);
             }
@@ -1541,6 +1686,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
             await page.click('#settings-button');
             assert.deepEqual(await values(), ['mono', '24', false, true]);
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
             await page.click('#message-dialog button:not(.primary)'); // Cancel
@@ -1551,6 +1697,54 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.deepEqual(await values(), ['system', '16', true, false]);
             assert.deepEqual(await editorStyle(page), { family: systemFont, size: '16px', whiteSpace: 'pre-wrap', direction: 'ltr', mirror: true });
             assert.deepEqual(await getStored(page), {}, 'the standard values are not kept');
+            await close(page);
+        });
+
+        test('no section of the settings is scrolled on a computer', async () => {
+            const page = await openApp(server.url, { viewport: { width: 900, height: 600 } });
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            await page.selectOption('#editor-font', 'own');
+            await page.fill('#editor-own-font', 'No Such Font');
+            await page.keyboard.press('Tab');
+            // Everything that some browsers don't have, and the longest result of the check
+            await page.evaluate(() => {
+                document.querySelectorAll<HTMLElement>('#install, #install-buttons, #recent-option, #keep-key-file-option, #keep-unavailable').forEach((element) => { element.hidden = false; });
+                document.querySelector('#update-state')!.textContent = 'This is the latest version.';
+            });
+            const scrolled = await page.evaluate(() => [...document.querySelectorAll('.panels > div')].filter((panel) => panel.scrollHeight > panel.clientHeight).map((panel) => `${panel.id} ${panel.scrollHeight - panel.clientHeight}`));
+            assert.deepEqual(scrolled, []);
+            await close(page);
+        });
+
+        test('uses an installed font by its name, and says if there is none', async () => {
+            const page = await openApp();
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            assert.equal(await page.isVisible('#editor-own-font'), false);
+            await page.selectOption('#editor-font', 'own');
+            assert.equal(await getFocus(page), 'editor-own-font');
+            const enter = async (name: string) => {
+                await page.fill('#editor-own-font', name);
+                await page.keyboard.press('Tab');
+                return [(await editorStyle(page)).family, await page.textContent('#editor-own-font-info')];
+            };
+            const name = await page.evaluate(() => {
+                const context = document.createElement('canvas').getContext('2d')!;
+                const getWidth = (family: string) => { context.font = `72px ${family}`; return context.measureText('mmmmwwwwiiii').width; };
+                return ['Georgia', 'Courier New', 'DejaVu Sans Mono', 'Liberation Serif', 'DejaVu Sans'].find((name) => ['monospace', 'serif', 'sans-serif'].some((family) => getWidth(`"${name}", ${family}`) !== getWidth(family)))!;
+            });
+            assert.deepEqual(await enter(name), [`${name}, ${systemFont}`, 'It has to be installed on this device.']);
+            assert.deepEqual(await enter('No Such Font 123'), [`No Such Font 123, ${systemFont}`, 'The browser can\'t find this font, so the standard one is used.']);
+            await enter(name);
+            await page.reload();
+            assert.equal((await editorStyle(page)).family, `${name}, ${systemFont}`, 'remembered');
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            assert.equal(await page.inputValue('#editor-own-font'), name);
+            await page.selectOption('#editor-font', 'mono');
+            assert.equal(await page.isVisible('#editor-own-font'), false);
+            assert.match((await editorStyle(page)).family, /monospace$/);
             await close(page);
         });
 
@@ -2068,7 +2262,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const takeOpened = () => page.evaluate(() => (window as any).opened.splice(0));
             const select = async (values: Record<string, string>) => {
                 await page.click('#settings-button');
-                await page.click('#editor-tab');
+                await openSection(page, 'editor');
                 for (const [id, value] of Object.entries(values)) {
                     await page.selectOption(`#${id}`, value);
                 }
@@ -2109,56 +2303,148 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
-        test('the settings are in tabs that fit the screen of a small phone', async () => {
-            const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
+        test('in a low window only the selected section of the settings is scrolled, and only if it does not fit', async () => {
+            for (const viewport of [{ width: 900, height: 560 }, { width: 700, height: 440 }, { width: 667, height: 320 }, { width: 360, height: 400 }]) {
+                const page = await openApp(server.url, { viewport });
+                await page.click('#settings-button');
+                for (const name of ['general', 'editor', 'security', 'files', 'all', 'about'] as const) {
+                    await openSection(page, name);
+                    const { scrolled, ...rest } = await page.evaluate((name) => {
+                        const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
+                        const panel = document.querySelector<HTMLElement>(`#${name}-settings`)!;
+                        const getPlaces = () => ['.section-head', '.cancel'].map((selector) => Math.round(dialog.querySelector(selector)!.getBoundingClientRect().top));
+                        const places = getPlaces();
+                        const last = [...panel.querySelectorAll<HTMLElement>('select, input, button, a')].filter((element) => element.offsetParent).at(-1)!;
+                        dialog.scrollTop = 1000;
+                        panel.scrollTop = 1000;
+                        return {
+                            window: dialog.scrollTop, moved: getPlaces().join() !== places.join(), fits: places[0]! >= 0 && dialog.getBoundingClientRect().bottom <= innerHeight, wide: panel.scrollWidth > panel.clientWidth,
+                            lastSeen: last.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom && last.getBoundingClientRect().top >= dialog.querySelector('.section-head')!.getBoundingClientRect().bottom,
+                            scrolled: panel.scrollTop > 0
+                        };
+                    }, name);
+                    assert.deepEqual(rest, { window: 0, moved: false, fits: true, wide: false, lastSeen: true }, `${name} ${viewport.height}`);
+                    if (viewport.height === 560) {
+                        assert.equal(scrolled, false, 'everything fits');
+                    }
+                }
+                await close(page);
+            }
+        });
+
+        test('on a phone a swipe to the right goes one step back in the settings', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 }, hasTouch: true });
+            // Firefox on a computer has no constructor of touches, so the events are simple ones
+            const swipe = (dx: number, dy: number, time = 0) => page.evaluate(async ([dx, dy, time]) => {
+                const target = document.querySelector('#settings-dialog.opened .panels .selected') ?? document.querySelector('.sections')!;
+                const send = (type: string, x: number, y: number) => target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === 'touchend' ? [] : [{ clientX: x, clientY: y }] }));
+                send('touchstart', 60, 300);
+                for (let i = 1; i <= 5; i++) {
+                    send('touchmove', 60 + dx! * i / 5, 300 + dy! * i / 5);
+                    await new Promise((resolve) => setTimeout(resolve, time! / 5));
+                }
+                send('touchend', 0, 0);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+                const dialog = document.querySelector<HTMLDialogElement>('#settings-dialog')!;
+                return [dialog.open, dialog.classList.contains('opened'), dialog.classList.contains('swiped'), dialog.style.transform + document.querySelector<HTMLElement>('.section')!.style.transform].join();
+            }, [dx, dy, time]);
+            await page.click('#settings-button');
+            await page.click('#files-tab');
+            for (const [dx, dy, time] of [[20, 0, 300], [60, 0, 600], [100, 200, 0], [0, -200, 0], [-200, 0, 0]] as const) {
+                assert.equal(await swipe(dx, dy, time), 'true,true,false,', `${dx} ${dy}: a short, a vertical or a left swipe does nothing`);
+            }
+            assert.equal(await swipe(200, 20), 'true,false,false,', 'the list');
+            assert.equal(await page.evaluate(() => document.activeElement!.id), 'settings-title');
+            assert.equal(await swipe(200, 20), 'false,false,false,', 'closed');
+            // On a computer there is only one screen
+            await page.setViewportSize({ width: 900, height: 640 });
+            await page.click('#settings-button');
+            assert.equal(await swipe(300, 0), 'true,false,false,');
+            await close(page);
+        });
+
+        test('on a phone the list of the sections and the opened section are two screens', async () => {
+            const page = await openApp(server.url, { viewport: { width: 360, height: 640 }, hasTouch: true });
+            const getState = () => page.evaluate(() => [document.querySelector('#general-tab')!.checkVisibility(), document.querySelector('#section-title')!.checkVisibility() ? document.querySelector('#section-title')!.textContent : null, document.activeElement!.id]);
+            await page.click('#settings-button');
+            assert.deepEqual((await getState()).slice(0, 2), [true, null]);
+            await page.click('#security-tab');
+            assert.deepEqual(await getState(), [false, 'Security', 'settings-back']);
+            await page.click('#settings-back');
+            assert.deepEqual(await getState(), [true, null, 'settings-title']);
+            // Esc and the Back button of Android go one step back, and then close the window
+            await page.click('#editor-tab');
+            await page.keyboard.press('Escape');
+            assert.deepEqual(await getState(), [true, null, 'editor-tab']);
+            await page.keyboard.press('Escape');
+            assert.equal(await page.isVisible('#settings-dialog'), false);
+            // The window of the toolbar returns to the section where it was opened
+            await openToolbarSettings(page);
+            await page.click('#toolbar-dialog .cancel');
+            await page.waitForSelector('#settings-dialog[open]');
+            assert.deepEqual((await getState()).slice(0, 2), [false, 'General']);
+            await page.click('#settings-dialog .cancel');
+            assert.equal(await page.isVisible('#settings-dialog'), false);
+            await page.click('#settings-button');
+            assert.deepEqual((await getState()).slice(0, 2), [true, null], 'it starts from the list');
+            await close(page);
+        });
+
+        test('the settings are in sections that fit the screen of a small phone', async () => {
+            const commit = /<p id="version"><strong>Crypto Notepad Web<\/strong> [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Theme', 'Own theme…', 'Icons', 'Customize…', 'Export', 'Import'],
-                editor: ['Font', 'Font size', 'Tab width', 'Left padding', 'Open links', 'Word wrap', 'Long lines continue on the next line.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                general: ['Look', 'Theme', 'Colors', 'Customize…', 'Icons', 'Toolbar and status bar', 'Customize…'],
+                editor: ['Text', 'Font', 'Font size', 'Links in the note', 'How to open a web address in the text.', 'Lines', 'Word wrap', 'Long lines continue on the next line.', 'Tab width', 'Left padding', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
-                    'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
-                    'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.'
+                    'Locking', 'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
+                    'Privacy', 'Clear copied text', 'Empties the clipboard, only while the app is open.'
                 ],
                 files: [
-                    'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked after a reload or an update. Its name is readable.', 'Open the last note at startup', 'It is locked until you enter the password.'
+                    'Notes', 'Keep the note on this device', 'Unsaved changes are not lost if the app is closed. The text is encrypted, the file name is not.', 'Open the last note at startup', 'The app starts with it and asks for the password.'
                 ],
-                about: [commit, 'Website', 'Documentation', 'GitHub', 'Download as one HTML file', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now']
+                all: ['All sections at once', 'Move all settings to another device', 'Export', 'Import', 'Without notes and passwords.', 'Reset all settings', 'Reset', 'Your notes and own themes are not touched.'],
+                about: [
+                    commit, 'Website', 'Documentation', 'GitHub', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
+                    'Get the app', 'One HTML file', 'Download', 'The whole app, works from the disk.'
+                ]
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
                 const page = await openApp(server.url, { viewport, hasTouch: viewport.width < 800 });
                 await page.click('#settings-button');
                 const heights = new Set<number>();
                 for (const [name, texts] of Object.entries(tabs)) {
-                    await page.click(`#${name}-tab`);
+                    await openSection(page, name as 'general');
                     const state = await page.evaluate(() => {
                         const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
                         const isShown = (element: Element) => (element as HTMLElement).offsetParent !== null && getComputedStyle(element).visibility === 'visible';
                         const close = dialog.querySelector('.cancel')!.getBoundingClientRect();
                         return {
-                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h3, label > span, label > small, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a')).map((element) => element.textContent!.trim()).filter(Boolean),
-                            selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.textContent),
+                            texts: [...dialog.querySelectorAll<HTMLElement>('.panels :is(h4, .option > span, small, p, a, button)')].filter((element) => isShown(element) && !element.querySelector('a, button')).map((element) => element.textContent!.trim()).filter(Boolean),
+                            selected: [...dialog.querySelectorAll('[role=tab]')].filter((tab) => tab.ariaSelected === 'true').map((tab) => tab.ariaLabel), title: dialog.querySelector('#section-title')!.textContent,
                             width: document.documentElement.scrollWidth, wider: dialog.scrollWidth - dialog.clientWidth, scrolled: dialog.scrollHeight - dialog.clientHeight,
                             closeShown: close.top >= 0 && close.bottom <= innerHeight,
-                            resetShown: isShown(dialog.querySelector('#reset-settings')!) && dialog.querySelector('#reset-settings')!.getBoundingClientRect().top === close.top,
-                            small: [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button')].filter((element) => isShown(element) && (element.closest('label') ?? element).getBoundingClientRect().height < 36).map((element) => element.id),
+                            small: [...dialog.querySelectorAll<HTMLElement>('select, input[type=checkbox], button, .button')].filter((element) => isShown(element) && (element.closest('label') ?? element).getBoundingClientRect().height < (innerWidth < 800 ? 36 : 34)).map((element) => element.id),
                             height: dialog.offsetHeight
                         };
                     });
                     heights.add(state.height);
-                    assert.deepEqual({ ...state, height: 0 }, { texts, selected: [name[0]!.toUpperCase() + name.slice(1)], width: viewport.width, wider: 0, scrolled: 0, closeShown: true, resetShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
+                    const title = name === 'all' ? 'Export and reset' : name[0]!.toUpperCase() + name.slice(1);
+                    assert.deepEqual({ ...state, height: 0 }, { texts, selected: [title], title, width: viewport.width, wider: 0, scrolled: 0, closeShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
                 }
                 assert.equal(heights.size, 1, 'the window must not jump');
 
                 // The keyboard: one tab has the focus, and the arrow keys select the next one
-                await page.focus('#about-tab');
-                await page.keyboard.press('ArrowRight');
-                assert.equal(await page.evaluate(() => document.activeElement!.id), 'general-tab');
-                assert.equal(await page.isVisible('#theme-select'), true);
-                assert.equal(await page.isVisible('#check-button'), false);
-                await page.keyboard.press('ArrowLeft');
-                assert.equal(await page.evaluate(() => document.activeElement!.id), 'about-tab');
-                await page.click('#settings-dialog .cancel');
-                await page.click('#settings-button');
-                assert.equal(await page.isVisible('#theme-select'), true, 'the first tab is opened');
+                if (viewport.width > 640) {
+                    await page.focus('#about-tab');
+                    for (const [key, name] of [['ArrowDown', 'general'], ['ArrowUp', 'about'], ['Home', 'general'], ['ArrowRight', 'editor'], ['End', 'about']] as const) {
+                        await page.keyboard.press(key);
+                        assert.equal(await page.evaluate(() => document.activeElement!.id), `${name}-tab`);
+                        assert.deepEqual([await page.isVisible('#theme-select'), await page.isVisible('#check-button')], [name === 'general', name === 'about']);
+                    }
+                    await page.click('#settings-dialog .cancel');
+                    await page.click('#settings-button');
+                    assert.equal(await page.isVisible('#theme-select'), true, 'the first section is opened');
+                }
                 await close(page);
             }
         });
@@ -2295,7 +2581,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp();
             assert.equal(await sendInstallPrompt(page, 'accepted'), true, 'no banner of the browser');
             await page.click('#settings-button');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             assert.equal(await page.isVisible('#install-app-button'), true);
             await page.click('#install-app-button');
             await page.waitForFunction(() => (window as any).asked === true);
@@ -2307,7 +2593,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const canceled = await openApp();
             await sendInstallPrompt(canceled, 'dismissed');
             await canceled.click('#settings-button');
-            await canceled.click('#about-tab');
+            await openSection(canceled, 'about');
             await canceled.click('#install-app-button');
             await canceled.waitForFunction(() => document.querySelector<HTMLElement>('#install')!.hidden);
             await close(canceled);
@@ -2323,7 +2609,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
 
             const phone = await openApp(server.url, { userAgent: iPhone, viewport: { width: 360, height: 640 }, hasTouch: true });
             await phone.click('#settings-button');
-            await phone.click('#about-tab');
+            await openSection(phone, 'about');
             assert.equal(await phone.isVisible('#install-app-button'), false);
             assert.equal(await phone.textContent('#install-text'), 'Tap Share, then Add to Home Screen.');
             assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 360);
@@ -2503,7 +2789,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }));
             const setOn = async (isOn: boolean) => {
                 await page.click('#settings-button');
-                await page.click('#files-tab');
+                await openSection(page, 'files');
                 await page.setChecked('#recent-on', isOn);
                 await page.click('#settings-dialog .cancel');
             };
@@ -2645,6 +2931,32 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('opens files that are shared by another app, and they never go to the server', { skip: engine.name() !== 'chromium' }, async () => {
+            const share = '<form method="post" enctype="multipart/form-data" action="./?action=share"><input type="file" name="file" multiple><button>Share</button></form>';
+            const ownServer = await startServer(new Map([['share.html', share]]));
+            const page = await openApp(ownServer.url);
+            await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+            await page.goto(`${ownServer.url}share.html`);
+            await page.waitForFunction(() => navigator.serviceWorker.controller);
+            await page.setInputFiles('input', ['one', 'two'].map((name) => ({ name: `${name}.cnp`, mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(`text of ${name}`, password, null)) })));
+            ownServer.requests.length = 0;
+            await page.click('button');
+            for (const name of ['one', 'two']) {
+                await page.waitForFunction((name) => document.querySelector('#open-dialog[open] #open-title')?.textContent === `${name}.cnp`, name);
+                await page.fill('#open-dialog [name=password]', password);
+                await page.click('#open-dialog .primary');
+                await page.waitForFunction((name) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === `text of ${name}`, name);
+            }
+            assert.deepEqual(ownServer.requests.filter((name) => name !== 'service-worker.js'), []);
+            assert.equal(page.url(), ownServer.url, 'a reload does not repeat it');
+            // The files are not kept
+            await page.goto(`${ownServer.url}?action=share`);
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /The shared file has not come/);
+            await page.close();
+            ownServer.close();
+        });
+
         /** The files of the next version: only the page is changed */
         function makeNextVersion(version: string) {
             const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<p id="version">).*?(?=<\/p>)/, '$1new version');
@@ -2728,7 +3040,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await waitForWorker(page);
             await page.reload();
             await page.click('#settings-button');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.click('#check-button');
             await waitForUpdateState(page, 'You have the latest version.');
             assert.equal(await page.isVisible('#install-button'), false);
@@ -2756,7 +3068,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
 
             // Now it is checked automatically
             await page.click('#settings-button');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.check('#check-updates');
             await page.click('#settings-dialog .cancel');
             await page.evaluate(() => localStorage.setItem('crypto-notepad-last-check', String(Date.now() - 25 * 60 * 60 * 1000)));
@@ -2789,17 +3101,23 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#new-password-dialog .primary');
             await saved;
             await page.waitForFunction(() => document.querySelector('#version')?.textContent === 'new version');
-            await page.waitForSelector('#lock-panel'); // the same note after the update
+            // The same note is open after the update, and only once
+            await page.waitForFunction((text) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === text, text);
+            assert.equal(await page.isVisible('#lock-panel'), false);
+            assert.equal(await page.inputValue('#lock-panel [name=password]'), '');
+            assert.ok(!(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).includes(password), 'the password is not in the storage');
             assert.equal(await page.textContent('#file-name'), 'before the update.cnp');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
             await page.reload();
+            await page.waitForSelector('#lock-panel');
             await page.waitForTimeout(300);
+            assert.equal(await page.isVisible('#lock-panel'), true, 'a usual reload needs the password');
             assert.equal(await page.isVisible('#update-bar'), false, 'no more than once a day');
 
             // The original app is newer than this copy
             latest = JSON.stringify({ version: '100.0.0', changes: [], sha256: 'a'.repeat(64) });
             await page.click('#settings-button');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.click('#check-button');
             await waitForUpdateState(page, 'Version 100.0.0 is available.');
             assert.match((await page.textContent('#update-help'))!, /Sync fork/);
@@ -2816,6 +3134,52 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await getText(page), sampleText);
             await page.context().close();
             problems.length = 0;
+        });
+
+        test('after an update the note is opened with its key file and unsaved changes, but a locked note stays locked', async () => {
+            for (const isLocked of [false, true]) {
+                const changes = new Map<string, string>();
+                const ownServer = await startServer(changes);
+                ownServers.push(ownServer);
+                const page = await openApp(ownServer.url);
+                await waitForWorker(page);
+                await page.reload();
+                await select(page, '#open-button', toFile('with key.cnp', readSample('v2.0.0 key file.cnp')));
+                await select(page, '#open-dialog .select-key-file', toFile('key.bin', readSample('v2.0.0 key file.bin')));
+                await page.fill('#open-dialog [name=password]', samplePassword);
+                await page.click('#open-dialog .primary');
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.fill('#editor', 'changed text');
+                if (isLocked) {
+                    await page.click('#lock-button');
+                    await page.waitForSelector('#lock-panel');
+                }
+                const next = makeNextVersion('99.0.0');
+                changes.set('version.json', next.info);
+                changes.set('index.html', next.page);
+                await page.click('#settings-button');
+                await openSection(page, 'about');
+                await page.click('#check-button');
+                await waitForUpdateState(page, 'Version 99.0.0 is available.');
+                await page.click('#install-button');
+                if (!isLocked) {
+                    await page.click('#message-dialog button:nth-child(2)'); // without saving
+                }
+                await page.waitForFunction(() => document.querySelector('#version')?.textContent === 'new version');
+                if (isLocked) {
+                    await page.waitForSelector('#lock-panel');
+                    await page.waitForTimeout(500);
+                    assert.equal(await page.isVisible('#lock-panel'), true);
+                    assert.equal(await page.inputValue('#editor'), '');
+                } else {
+                    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'changed text');
+                    assert.equal(await page.isVisible('#lock-panel'), false);
+                    assert.equal(await isChanged(page), true);
+                }
+                ownServer.close();
+                await page.context().close();
+                problems.length = 0;
+            }
         });
 
         test('asks about checking for updates once', async () => {
@@ -2863,7 +3227,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#settings-button');
             await page.waitForTimeout(500);
             assert.deepEqual(website, []);
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.click('#check-button');
             await waitForUpdateState(page, 'Version 99.0.0 is available.');
             assert.deepEqual(website, [originalAddress]);

@@ -4,17 +4,17 @@ import { isLockDue, type LockClock, type LockSettings, parseLockSettings } from 
 import { duringSystemDialog, getSystemDialogEnd, isSystemDialogOpen } from '../../src/system-dialog.ts';
 
 const minute = 60_000;
-const off: LockSettings = { idleMinutes: 0, hiddenSeconds: null, hideText: true };
+const off: LockSettings = { idleMinutes: 0, hiddenSeconds: null };
 const clock = (changes: Partial<LockClock> = {}): LockClock => ({ lastActivity: 1_000_000, hiddenSince: null, dialogEndedAt: 0, ...changes });
 
 test('reads the settings, a wrong value is the default', () => {
-    assert.deepEqual(parseLockSettings(null, null, null), off);
-    assert.deepEqual(parseLockSettings('5', '0', 'no'), { idleMinutes: 5, hiddenSeconds: 0, hideText: false });
-    assert.deepEqual(parseLockSettings('60', '900', 'yes'), { idleMinutes: 60, hiddenSeconds: 900, hideText: true });
-    assert.deepEqual(parseLockSettings('off', 'never', 'maybe'), off);
+    assert.deepEqual(parseLockSettings(null, null), off);
+    assert.deepEqual(parseLockSettings('5', '0'), { idleMinutes: 5, hiddenSeconds: 0 });
+    assert.deepEqual(parseLockSettings('60', '900'), { idleMinutes: 60, hiddenSeconds: 900 });
+    assert.deepEqual(parseLockSettings('off', 'never'), off);
     for (const wrong of ['-1', '1e3', '7', ' 5', '5 ', '', 'NaN', '0x10', '1000000']) {
-        assert.equal(parseLockSettings(wrong, wrong, null).idleMinutes, 0, wrong);
-        assert.equal(parseLockSettings(wrong, wrong, null).hiddenSeconds, null, wrong);
+        assert.equal(parseLockSettings(wrong, wrong).idleMinutes, 0, wrong);
+        assert.equal(parseLockSettings(wrong, wrong).hiddenSeconds, null, wrong);
     }
 });
 

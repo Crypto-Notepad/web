@@ -18,6 +18,16 @@ const standardNames = ['light', 'dark', 'system'];
 export const light = parseTheme('Light:FFFFFF,000000,FFFFFF,F0F0F0,FFFFFF,000000,F0F0F0,000000,F0F0F0,000000,F0F0F0,000000')!.colors;
 export const dark = parseTheme('Dark:2B2B2B,DCDCDC,1E1E1E,464646,1E1E1E,DCDCDC,2D2D2D,DCDCDC,2D2D2D,DCDCDC,2D2D2D,DCDCDC')!.colors;
 
+/** They are saved with a prefix, because the user could already have a theme with the same name */
+export const extraThemes = new Map([
+    'Paper:F7F0E0,2B2219,FFFBF1,EADFC8,FCF6E8,2B2219,EFE6D3,2B2219,EFE6D3,2B2219,EFE6D3,2B2219',
+    'Midnight:1B2438,D7E0F0,121929,32415F,121929,D7E0F0,1B2438,D7E0F0,1B2438,D7E0F0,1B2438,D7E0F0',
+    'Black:101010,D8D8D8,000000,303030,000000,D8D8D8,000000,D8D8D8,000000,D8D8D8,000000,D8D8D8'
+].map((text) => {
+    const theme = parseTheme(text)!;
+    return [`standard-${theme.name.toLowerCase()}`, theme];
+}));
+
 /** Returns null if the text is damaged */
 function parseTheme(text: string): Theme | null {
     const [name, codes, ...others] = text.split(':');

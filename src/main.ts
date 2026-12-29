@@ -16,6 +16,7 @@ import type { KeyFile } from './key-file.ts';
 import { startHotkeys } from './hotkeys.ts';
 import { insertText, startHistory } from './history.ts';
 import { startIconSets } from './icon-sets.ts';
+import { loadKept, startKeepSetting } from './keep-setting.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, deleteOldOpened, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { removeRecent, startRecent, syncRecent } from './recent.ts';
@@ -28,8 +29,9 @@ import { startMoreMenu } from './more-menu.ts';
 import { showStatus, startStatusBar } from './status-bar.ts';
 import { startToolbarItems } from './toolbar-items.ts';
 import { startUpdates } from './updates.ts';
+import { keepSecret, takeSecret } from './update-secret.ts';
 import { startInstall } from './install.ts';
-import { getAction, isFileLaunch, startShortcuts } from './shortcuts.ts';
+import { getAction, isFileLaunch, isShareLaunch, startShortcuts, takeShared } from './shortcuts.ts';
 import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
 import { startTheme } from './theme.ts';
 import { getDevice } from './device.ts';
@@ -131,8 +133,23 @@ function isChanged(): boolean {
     return locked ? locked.isChanged : editor.value !== note.savedText;
 }
 
+let stateTimer = 0;
+let progressEnd = 0;
+
+/** Shows what the app does. The saving is so fast that its progress could not be read, so the result is shown a little later, but nothing waits for it */
 function setState(text: string): void {
+    clearTimeout(stateTimer);
+    const isResult = /^(Saved|Exported|Password changed|File deleted|Clipboard cleared)/.test(text);
+    const rest = progressEnd - Date.now();
+    if (rest > 0 && (isResult || text === 'Saving…')) {
+        stateTimer = window.setTimeout(setState, rest, text);
+        return;
+    }
+    progressEnd = text === 'Encrypting…' ? Date.now() + 700 : 0;
     get('#state').textContent = text;
+    if (isResult) { // warnings and states such as Locked stay
+        stateTimer = window.setTimeout(setState, 4000, 'Ready');
+    }
 }
 
 /** Shows the current state of the note */
@@ -286,21 +303,29 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
     }
 }
 
-const launchedFiles: FileSystemFileHandle[] = [];
+const launched: (() => Promise<void>)[] = [];
 
-/** Files that are opened in the file manager of the system. They wait while the user is busy with something else in this window */
-async function openLaunched(handle: FileSystemFileHandle): Promise<void> {
-    launchedFiles.push(handle);
-    if (launchedFiles.length > 1) {
+/** Files that are opened in the file manager of the system or shared by another app. They wait while the user is busy with something else in this window */
+async function openWhenReady(open: () => Promise<void>): Promise<void> {
+    launched.push(open);
+    if (launched.length > 1) {
         return;
     }
-    while (launchedFiles.length > 0) {
+    while (launched.length > 0) {
         while (isBusy || document.querySelector('dialog[open]')) {
             await new Promise((resolve) => setTimeout(resolve, 200));
         }
-        await runCommand('Unable to open the file:', () => openHereOrInNewWindow(launchedFiles[0]!));
-        launchedFiles.shift();
+        await runCommand('Unable to open the file:', launched[0]!);
+        launched.shift();
     }
+}
+
+const openLaunched = (handle: FileSystemFileHandle) => openWhenReady(() => openHereOrInNewWindow(handle));
+
+async function openShared(): Promise<void> {
+    let files: File[] = [];
+    await openWhenReady(async () => { files = await takeShared(); });
+    files.forEach((file) => void openWhenReady(() => openNote(async () => ({ file, handle: null }))));
 }
 
 async function openHereOrInNewWindow(handle: FileSystemFileHandle): Promise<void> {
@@ -646,12 +671,13 @@ function isUntouched(): boolean {
     return !locked && note.password === null && note.savedText === '' && editor.value === '';
 }
 
-/** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept */
+/** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept. Only after an update it is opened at once */
 async function showOpened(): Promise<void> {
     const opened = await claimOpened();
     if (!opened) {
         return;
     }
+    const secretRequest = takeSecret(opened.id);
     const restored: RestoredFile = { draft: null, releaseDraft: () => undefined, isAllowed: null };
     let usesKeyFile: boolean;
     try {
@@ -671,6 +697,16 @@ async function showOpened(): Promise<void> {
         return;
     }
     showRestored(opened, restored, usesKeyFile);
+    const secret = await secretRequest;
+    const password = lockPanel.input('password');
+    if (secret && locked?.restored === restored && !isBusy && password.value === '') {
+        password.value = secret.password;
+        if (secret.keyFile) {
+            lockPanel.keyFile = secret.keyFile;
+        }
+        await unlock();
+        password.value = '';
+    }
 }
 
 function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile: boolean): void {
@@ -758,7 +794,7 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
     update();
 }
 
-/** Asks about the changes before the update. The page is reloaded after it, and the note is shown locked */
+/** Asks about the changes before the update. The page is reloaded after it, and the note is opened again */
 async function prepareUpdate(): Promise<boolean> {
     if (!isChanged()) {
         return true;
@@ -841,7 +877,7 @@ function addEventListeners(): void {
         }
     });
 
-    get('#single-file-link').hidden = IS_SINGLE_FILE;
+    get('#single-file').hidden = IS_SINGLE_FILE;
 
     const viewport = window.visualViewport;
     if (viewport && navigator.maxTouchPoints > 0) {
@@ -891,12 +927,14 @@ function start(): void {
     });
     update();
     const isWithFile = isFileLaunch(location.href);
-    const isShortcut = isWithFile || getAction(location.href) !== null; // the user wants another note
+    const isShared = isShareLaunch(location.href);
+    const isShortcut = isWithFile || isShared || getAction(location.href) !== null; // the user wants another note
+    const kept = loadKept();
     const opened = startOpened({
         getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle, modified: note.modified },
         getPosition: () => locked ? locked.position : getPosition()
-    });
-    void startDrafts({
+    }, kept.opened);
+    const drafts = startDrafts({
         isChanged,
         getText: () => locked ? null : editor.value,
         getName: () => note.name,
@@ -905,7 +943,9 @@ function start(): void {
         getId: getOpenedId,
         report: setState,
         saveNote: () => void runCommand('Unable to save the file:', () => save(false))
-    }).then(() => opened).then(() => isShortcut ? undefined : showOpened())
+    }, kept.drafts);
+    void startKeepSetting(opened, drafts);
+    void drafts.then(() => opened).then(() => isShortcut ? undefined : showOpened())
         .then(async () => deleteOldOpened((await listDrafts().catch(() => [])).map(({ id }) => id)))
         .then(() => offerRestore(restoreNote));
     startInstall();
@@ -915,13 +955,20 @@ function start(): void {
         open: () => runCommand('Unable to open the file:', openAfterTap)
     }, (handle) => void openLaunched(handle));
     startOtherWindows(() => note.handle);
+    if (isShared) {
+        void openShared();
+    }
     if (isWithFile) {
         receiveFile((handle) => void openLaunched(handle));
     }
     void startUpdates({
         prepare: prepareUpdate,
-        reload: () => {
+        reload: async () => {
             isReloading = true;
+            const id = getOpenedId();
+            if (id !== null && !locked && note.password !== null) {
+                await keepSecret(id, { password: note.password, keyFile: note.keyFile });
+            }
             location.reload();
         }
     });

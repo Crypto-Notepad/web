@@ -1,8 +1,9 @@
-import { getDevice, isIos } from './device.ts';
 import { ask, get } from './dialogs.ts';
+import { openSettings } from './settings.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
-import { type ColorName, type Colors, dark, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
+import { type ColorName, type Colors, dark, extraThemes, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
+import { updateTopBar } from './top-bar.ts';
 
 /** The rows of the window of colors */
 const rows: [name: string, back: ColorName, text: ColorName | null][] = [
@@ -20,21 +21,21 @@ const pairs: [text: ColorName, back: ColorName][] = [
     ['windowText', 'fieldBack'], ['windowText', 'buttonBack']
 ];
 const minContrast = 3;
-const standard = ['system', 'light', 'dark'];
+const standard = ['system', 'light', 'dark', ...extraThemes.keys()];
 
 const darkDevice = matchMedia('(prefers-color-scheme: dark)');
+/** "system" is not in the list: it is Light or Dark, as on the device, until the user selects a theme */
 let selected = 'system';
-let barColor = '';
 let themes: Theme[] = [];
 let select: HTMLSelectElement;
 const fields = new Map<ColorName, { picker: HTMLInputElement; code: HTMLInputElement }>();
 
 const getCustom = () => themes.find(({ name }) => name === selected) ?? null;
 const isDarkStandard = () => selected === 'dark' || selected !== 'light' && darkDevice.matches;
-const getColors = (): Colors => getCustom()?.colors ?? (isDarkStandard() ? dark : light);
+const getColors = (): Colors => (getCustom() ?? extraThemes.get(selected))?.colors ?? (isDarkStandard() ? dark : light);
 
 function apply(): void {
-    const custom = getCustom();
+    const custom = getCustom() ?? extraThemes.get(selected) ?? null;
     const root = document.documentElement;
     // The standard themes are in the styles of the page
     for (const [selector, values] of getStyles(getColors())) {
@@ -49,33 +50,13 @@ function apply(): void {
     }
     root.dataset.theme = custom ? root.style.colorScheme : isDarkStandard() ? 'dark' : 'light';
     root.toggleAttribute('data-custom-theme', custom !== null);
-    const color = getComputedStyle(root).getPropertyValue('--panel').trim();
-    if (color !== barColor) {
-        barColor = color;
-        get('meta[name="theme-color"]').setAttribute('content', color);
-        refreshIosBar(color);
-    }
-}
-
-/**
- * Since iOS 26 the strip with the clock has the color of the page and not of `theme-color`. WebKit looks at the color only when a fixed element
- * appears or disappears, so without it the strip keeps the color of the first moment, when the page was still light
- */
-function refreshIosBar(color: string): void {
-    if (!isIos(getDevice())) {
-        return;
-    }
-    const strip = document.createElement('div');
-    strip.className = 'ios-bar';
-    strip.style.background = color;
-    document.body.append(strip);
-    requestAnimationFrame(() => requestAnimationFrame(() => strip.remove()));
+    updateTopBar();
 }
 
 function show(): void {
     apply();
     select.replaceChildren(...select.querySelectorAll('[data-standard]'), ...themes.map(({ name }) => new Option(name, name)));
-    select.value = selected;
+    select.value = selected === 'system' ? isDarkStandard() ? 'dark' : 'light' : selected;
     const colors = getColors();
     const custom = getCustom();
     const canChange = custom !== null || themes.length < maxThemes;
@@ -85,7 +66,7 @@ function show(): void {
         picker.disabled = code.disabled = !canChange;
     }
     const nameField = get<HTMLInputElement>('#theme-name');
-    nameField.value = custom?.name ?? (isDarkStandard() ? 'Dark' : 'Light');
+    nameField.value = (custom ?? extraThemes.get(selected))?.name ?? (isDarkStandard() ? 'Dark' : 'Light');
     nameField.disabled = custom === null;
     get<HTMLButtonElement>('#theme-new').disabled = themes.length >= maxThemes;
     get<HTMLButtonElement>('#theme-delete').disabled = custom === null;
@@ -137,7 +118,7 @@ function rename(name: string): void {
         showNameError('');
         return;
     }
-    const error = getNameError(name, themes.filter((theme) => theme !== custom));
+    const error = getNameError(name, [...extraThemes.values(), ...themes.filter((theme) => theme !== custom)]);
     if (error) {
         showNameError(error);
         return;
@@ -223,7 +204,7 @@ export function startTheme(): void {
         dialog.showModal();
         dialog.scrollTop = 0;
     });
-    dialog.addEventListener('close', () => get('#settings-button').click());
+    dialog.addEventListener('close', () => openSettings('general'));
     get('.cancel', dialog).addEventListener('click', () => dialog.close());
     get('#theme-new').addEventListener('click', () => add());
     get('#theme-delete').addEventListener('click', () => void deleteTheme());

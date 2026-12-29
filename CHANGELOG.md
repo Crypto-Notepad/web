@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.1 (2026-12-29)
+
+* New look of the settings: sections with icons, groups and switches, full screen on a phone
+* On a phone a swipe to the right goes back in the settings
+* Find and replace takes one line on a computer and less place on a phone
+* Replace works with the first click, before it only showed the match
+* The note stays open after an update, the password is not asked again
+* New themes: Paper, Midnight and Black
+* Without a selected theme the app is light or dark, as the device, there is no item for it
+* Any installed font can be used: Settings > Editor > Font > Other…
+* On Android a .cnp file can be opened with Share from another app
+* The status bar can be hidden
+* The status bar returns to Ready several seconds after saving
+* The status bar starts with Ready, then the name of the file
+* Open the last note at startup can always be turned on
+* Keep the note on this device: one setting instead of two similar ones
+* The text is always hidden while the app is in the background, there is no setting for it
+* Export, import and reset have their own section, because they are for all settings
+* The icon is the same everywhere, without the folded corner
+* The version and the links in About are in the center, with the icon of the app
+* In a low window only the list of settings is scrolled, not the whole window
+
 ## 1.0.0 (2026-12-29)
 
 * The first stable version

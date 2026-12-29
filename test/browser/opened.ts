@@ -4,6 +4,7 @@ import type { Browser, BrowserContext, BrowserType, Page } from 'playwright';
 import type { OpenedRecord } from '../../src/opened-note.ts';
 import { hashKeyFile, referenceDecrypt, referenceEncrypt } from '../reference.ts';
 import { startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'пароль 123';
 const text = 'First line\nSecond line of the note';
@@ -287,11 +288,13 @@ export function testOpened(engine: BrowserType): void {
             await assertEmpty(second);
             assert.equal((await getRecords(second)).length, 1, 'kept, a stopped tab can need it');
             await second.click('#settings-button');
-            await second.click('#files-tab');
+            await openSection(second, 'files');
             assert.equal(await second.isChecked('#open-last'), false);
-            await second.uncheck('#keep-opened');
-            assert.equal(await second.isDisabled('#open-last'), true, 'nothing to open');
-            await second.check('#keep-opened');
+            await second.uncheck('#keep-note');
+            await second.check('#open-last');
+            assert.equal(await second.isChecked('#keep-note'), true, 'it is needed for the last note');
+            await second.uncheck('#keep-note');
+            await second.waitForFunction(() => !document.querySelector<HTMLInputElement>('#open-last')!.checked); // nothing to open
             await second.check('#open-last');
             await second.click('#settings-dialog .cancel');
             await openNote(second, 'second.cnp');
@@ -322,15 +325,15 @@ export function testOpened(engine: BrowserType): void {
             await openNote(page, 'open.cnp');
             await closed.close();
             assert.equal((await getRecords(page)).length, 2);
-            assert.equal(await page.isChecked('#keep-opened'), true, 'on by default');
+            assert.equal(await page.isChecked('#keep-note'), true, 'on by default');
             await page.click('#settings-button');
-            await page.click('#files-tab');
-            await page.uncheck('#keep-opened');
+            await openSection(page, 'files');
+            await page.uncheck('#keep-note');
             await page.click('#settings-dialog .cancel');
             await waitForRecords(page, (records) => records.length === 0);
             await page.reload();
             await assertEmpty(page);
-            assert.equal(await page.isChecked('#keep-opened'), false);
+            assert.equal(await page.isChecked('#keep-note'), false);
             const chooser = page.waitForEvent('filechooser');
             await page.click('#open-button');
             await (await chooser).setFiles({ name: 'note.cnp', mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(text, password, null)) });
@@ -339,22 +342,66 @@ export function testOpened(engine: BrowserType): void {
             await page.waitForTimeout(300);
             assert.deepEqual(await getRecords(page), []);
             await page.click('#settings-button');
-            await page.click('#files-tab');
-            await page.check('#keep-opened');
+            await openSection(page, 'files');
+            await page.check('#keep-note');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
-            // A file with settings turns it off in the same way, also for the notes of closed windows
+            // Also the notes of closed windows are deleted
             const other = await newPage(context);
             await openNote(other, 'other.cnp');
             await waitForRecords(page, (records) => records.length === 2);
             await other.close();
-            await page.click('#general-tab');
+            await page.uncheck('#keep-note');
+            await waitForRecords(page, (records) => records.length === 0);
+            // A file with settings can't change it, because turning it off deletes unsaved text
+            await openSection(page, 'all');
             const settings = page.waitForEvent('filechooser');
             await page.click('#import-settings');
-            await (await settings).setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from('{"app": "Crypto Notepad Web", "settings": {"keep-opened": "no"}}') });
+            await (await settings).setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from('{"app": "Crypto Notepad Web", "settings": {"keep-note": "yes", "keep-opened": "yes", "open-last": "yes"}}') });
             await page.click('#message-dialog .primary');
-            await waitForRecords(page, (records) => records.length === 0);
-            assert.equal(await page.isChecked('#keep-opened'), false);
+            await page.waitForFunction(() => localStorage.getItem('crypto-notepad-open-last') === 'yes');
+            assert.equal(await page.isChecked('#keep-note'), false);
             await close(context);
+        });
+
+        test('the choice of the two old settings is used until the new one is changed', async () => {
+            for (const old of ['keep-opened', 'keep-changes']) {
+                const context = await newContext();
+                const page = await newPage(context);
+                await page.evaluate((old) => { localStorage.setItem(`crypto-notepad-${old}`, 'no'); }, old);
+                await page.reload();
+                const chooser = page.waitForEvent('filechooser');
+                await page.click('#open-button');
+                await (await chooser).setFiles({ name: 'note.cnp', mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(text, password, null)) });
+                await enterPassword(page, '#open-dialog');
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.fill('#editor', 'changed');
+                const isDraft = old === 'keep-opened';
+                const count = () => page.evaluate(async () => await Promise.all([['crypto-notepad-opened', 'notes'], ['crypto-notepad', 'drafts']].map(([base, store]) => new Promise<number>((resolve) => {
+                    const request = indexedDB.open(base!);
+                    request.onerror = () => resolve(-1);
+                    request.onsuccess = () => {
+                        const { result } = request;
+                        if (!result.objectStoreNames.contains(store!)) { result.close(); resolve(0); return; }
+                        const all = result.transaction(store!).objectStore(store!).count();
+                        all.onsuccess = () => { result.close(); resolve(all.result); };
+                    };
+                }))));
+                const expected = isDraft ? [0, 1] : [1, 0];
+                for (let i = 0; i < 40 && String(await count()) !== String(expected); i++) {
+                    await page.waitForTimeout(100);
+                }
+                assert.deepEqual(await count(), expected, old);
+                await page.click('#settings-button');
+                await openSection(page, 'files');
+                assert.equal(await page.isChecked('#keep-note'), true, 'something is kept');
+                await page.uncheck('#keep-note');
+                for (let i = 0; i < 40 && String(await count()) !== '0,0'; i++) {
+                    await page.waitForTimeout(100);
+                }
+                assert.deepEqual(await count(), [0, 0]);
+                assert.deepEqual(await page.evaluate(() => ['keep-note', 'keep-opened', 'keep-changes'].map((name) => localStorage.getItem(`crypto-notepad-${name}`))), ['no', null, null]);
+                await close(context);
+            }
         });
 
         test('the last key file is remembered only if it is turned on', { skip: engine.name() !== 'chromium' }, async () => {
@@ -374,7 +421,7 @@ export function testOpened(engine: BrowserType): void {
             await page.reload();
             const setOn = async (isOn: boolean) => {
                 await page.click('#settings-button');
-                await page.click('#files-tab');
+                await openSection(page, 'security');
                 await page.setChecked('#keep-key-file', isOn);
                 await page.click('#settings-dialog .cancel');
             };
@@ -385,7 +432,7 @@ export function testOpened(engine: BrowserType): void {
                 await page.waitForTimeout(200);
             };
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'security');
             assert.equal(await page.isChecked('#keep-key-file'), false);
             await page.click('#settings-dialog .cancel');
             await setOn(true);
@@ -517,8 +564,8 @@ export function testOpened(engine: BrowserType): void {
             assert.equal(await page.inputValue('#editor'), 'second');
             // Turned off by the user: nothing is kept
             await page.click('#settings-button');
-            await page.click('#files-tab');
-            await page.uncheck('#keep-changes');
+            await openSection(page, 'files');
+            await page.uncheck('#keep-note');
             await page.click('#settings-dialog .cancel');
             await page.evaluate(() => { window.showSaveFilePicker = () => { document.title = 'stopped'; return new Promise(() => undefined); }; });
             await startSaving(page, 'second');
@@ -577,7 +624,7 @@ export function testOpened(engine: BrowserType): void {
             await (await chooser).setFiles({ name: 'note.cnp', mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(text, password, null)) });
             await enterPassword(page, '#open-dialog');
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
-            assert.equal(await page.isDisabled('#keep-opened'), true);
+            assert.equal(await page.isDisabled('#keep-note'), true);
             assert.equal(await page.isVisible('#message-dialog'), false);
             await page.reload();
             await assertEmpty(page);

@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import type { Browser, BrowserType, Page } from 'playwright';
 import { referenceEncrypt } from '../reference.ts';
 import { startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'Їжак 1';
 const secret = 'secret text 4711';
@@ -12,7 +13,6 @@ const expectedWarnings = ['AES-CBC and AES-CTR do not provide authentication by 
 interface Options {
     idle?: string;
     hidden?: string;
-    hide?: string;
     clipboard?: string;
     /** The clipboard of the test: the written texts are collected, and the browser can refuse the writing */
     fakeClipboard?: boolean;
@@ -43,7 +43,7 @@ export function testAutoLock(engine: BrowserType): void {
                 if (!sessionStorage.getItem('started')) { // the settings are not changed by a reload
                     sessionStorage.setItem('started', 'yes');
                     localStorage.setItem('crypto-notepad-check-updates', 'no');
-                    for (const [name, value] of [['lock-idle', options.idle], ['lock-hidden', options.hidden], ['hide-text', options.hide], ['clipboard-clear', options.clipboard]]) {
+                    for (const [name, value] of [['lock-idle', options.idle], ['lock-hidden', options.hidden], ['clipboard-clear', options.clipboard]]) {
                         if (value !== undefined) {
                             localStorage.setItem(`crypto-notepad-${name}`, value);
                         }
@@ -110,7 +110,6 @@ export function testAutoLock(engine: BrowserType): void {
             assert.equal(await page.inputValue('#lock-idle'), '0');
             assert.equal(await page.inputValue('#lock-hidden'), 'off');
             assert.equal(await page.inputValue('#clipboard-clear'), '0');
-            assert.equal(await page.isChecked('#hide-text'), true);
             await page.evaluate(() => (document.querySelector('#settings-dialog') as HTMLDialogElement).showModal()); // the options are in the page
             await page.click('#settings-dialog .cancel');
             await setHidden(page, true);
@@ -122,14 +121,6 @@ export function testAutoLock(engine: BrowserType): void {
             assert.equal(await editorOpacity(page), '1');
             assert.equal(await isLocked(page), false);
             assert.equal(await page.inputValue('#editor'), secret);
-            await close(page);
-        });
-
-        test('the text is not hidden if it is turned off', async () => {
-            const page = await openApp({ hide: 'no' });
-            await openNote(page);
-            await setHidden(page, true);
-            assert.equal(await isCovered(page), null);
             await close(page);
         });
 
@@ -320,25 +311,22 @@ export function testAutoLock(engine: BrowserType): void {
         test('the settings are remembered', async () => {
             const page = await openApp();
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '300');
             await page.selectOption('#clipboard-clear', '30');
-            await page.uncheck('#hide-text');
             await page.reload();
             assert.equal(await page.inputValue('#lock-idle'), '15');
             assert.equal(await page.inputValue('#lock-hidden'), '300');
             assert.equal(await page.inputValue('#clipboard-clear'), '30');
-            assert.equal(await page.isChecked('#hide-text'), false);
             await close(page);
         });
 
         test('a wrong stored setting is the default one', async () => {
-            const page = await openApp({ idle: 'abc', hidden: '-5', clipboard: '1e9', hide: 'maybe' });
+            const page = await openApp({ idle: 'abc', hidden: '-5', clipboard: '1e9' });
             assert.equal(await page.inputValue('#lock-idle'), '0');
             assert.equal(await page.inputValue('#lock-hidden'), 'off');
             assert.equal(await page.inputValue('#clipboard-clear'), '0');
-            assert.equal(await page.isChecked('#hide-text'), true);
             await close(page);
         });
 
@@ -346,15 +334,16 @@ export function testAutoLock(engine: BrowserType): void {
             const page = await openApp();
             await page.fill('#editor', secret);
             await page.click('#settings-button');
+            await openSection(page, 'general');
             await page.selectOption('#theme-select', 'dark');
-            await page.click('#security-tab');
+            await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '60');
             await page.selectOption('#clipboard-clear', '30');
-            await page.uncheck('#hide-text');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.check('#check-updates');
             await page.evaluate(() => localStorage.setItem('crypto-notepad-generator', '{"length":40}'));
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
             await page.click('#message-dialog button:not(.primary)');
@@ -362,8 +351,7 @@ export function testAutoLock(engine: BrowserType): void {
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#lock-idle')!.value === '0');
-            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#theme-select, #lock-idle, #lock-hidden, #clipboard-clear')].map((select) => select.value)), ['system', '0', 'off', '0']);
-            assert.equal(await page.isChecked('#hide-text'), true);
+            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#theme-select, #lock-idle, #lock-hidden, #clipboard-clear')].map((select) => select.value)), ['light', '0', 'off', '0']);
             assert.equal(await page.isChecked('#check-updates'), false);
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
             // Only the answer about the updates stays, so the question of the first start is not asked again

@@ -1,7 +1,5 @@
-import { get } from './dialogs.ts';
 import { checkLocks, holdRecord } from './record-lock.ts';
 import { RecordStore } from './record-store.ts';
-import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
 /**
@@ -203,12 +201,16 @@ export function releaseOpened(id: string): void {
     }
 }
 
-function setOn(value: boolean): void {
+/** See keep-setting.ts */
+export function setOpenedOn(value: boolean): void {
     isOn = value;
     if (value) {
         syncOpened();
     } else {
         forgetOpened();
+        if (isAvailable) {
+            enqueue(deleteOthers);
+        }
     }
 }
 
@@ -232,38 +234,10 @@ async function deleteOthers(isOld: (record: OpenedRecord) => boolean = () => tru
     }
 }
 
-export async function startOpened(newHost: OpenedHost): Promise<void> {
+/** False if the browser can't keep the note */
+export async function startOpened(newHost: OpenedHost, value: boolean): Promise<boolean> {
     host = newHost;
-    const checkbox = get<HTMLInputElement>('#keep-opened');
-    const lastCheckbox = get<HTMLInputElement>('#open-last');
-    const showLast = () => {
-        lastCheckbox.disabled = !checkbox.checked;
-        lastCheckbox.checked = checkbox.checked && isLastOpened();
-    };
-    isOn = load('keep-opened') !== 'no';
-    checkbox.checked = isOn;
-    showLast();
-    const show = () => {
-        const value = load('keep-opened') !== 'no';
-        checkbox.checked = value && !checkbox.disabled;
-        showLast();
-        setOn(value);
-        if (!value && isAvailable) {
-            enqueue(deleteOthers);
-        }
-    };
-    registerSettings({ names: ['keep-opened', 'open-last'], show });
-    checkbox.addEventListener('change', () => {
-        save('keep-opened', checkbox.checked ? 'yes' : 'no');
-        show();
-    });
-    lastCheckbox.addEventListener('change', () => save('open-last', lastCheckbox.checked ? 'yes' : 'no'));
-    // Other pages of the app follow the setting
-    addEventListener('storage', (event) => {
-        if ((event.key === 'crypto-notepad-keep-opened' || event.key === 'crypto-notepad-open-last') && isAvailable) {
-            show();
-        }
-    });
+    isOn = value;
     addEventListener('pagehide', () => {
         const position = own && host.getPosition();
         if (position) {
@@ -275,8 +249,7 @@ export async function startOpened(newHost: OpenedHost): Promise<void> {
         await store.list();
         isAvailable = true;
     } catch {
-        checkbox.disabled = true;
-        checkbox.checked = false;
-        showLast();
+        // the app starts empty
     }
+    return isAvailable;
 }

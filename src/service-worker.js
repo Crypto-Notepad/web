@@ -35,6 +35,41 @@ async function install() {
     }
 }
 
+// Files that another app has shared. They wait for the page only in the memory, so nothing is written to the disk
+let shared = [];
+
+async function receiveShared(request) {
+    try {
+        shared = (await request.formData()).getAll('file').filter((file) => file instanceof File);
+    } catch {
+        shared = []; // the page says that nothing has come
+    }
+    return Response.redirect(new URL('./?action=share', scope), 303);
+}
+
+// The passwords of the notes that are opened again after an update. Only in the memory, for one answer or 15 seconds
+const secrets = new Map();
+
+function keepSecret(id, secret) {
+    // The browser doesn't stop the service worker while the promise is waiting
+    return new Promise((resolve) => {
+        const remove = () => {
+            clearTimeout(timer);
+            secrets.delete(id);
+            resolve();
+        };
+        const timer = setTimeout(remove, 15000);
+        secrets.get(id)?.remove();
+        secrets.set(id, { secret, remove });
+    });
+}
+
+function takeSecret(id) {
+    const kept = secrets.get(id);
+    kept?.remove();
+    return kept?.secret ?? null;
+}
+
 async function deleteOldCaches() {
     const current = await getCurrentCache();
     const names = await caches.keys();
@@ -42,6 +77,11 @@ async function deleteOldCaches() {
 }
 
 const commands = {
+    async takeShared() {
+        const files = shared;
+        shared = [];
+        return files;
+    },
     async check() {
         const latest = await getLatest();
         return { ...latest, isInstalled: prefix + latest.hash === await getCurrentCache() };
@@ -66,6 +106,15 @@ addEventListener('message', (event) => {
         return;
     }
     const [port] = event.ports;
+    if (port && event.data?.command === 'keepSecret') {
+        event.waitUntil(keepSecret(event.data.id, event.data.secret));
+        port.postMessage({ result: true });
+        return;
+    }
+    if (port && event.data?.command === 'takeSecret') {
+        port.postMessage({ result: takeSecret(event.data.id) });
+        return;
+    }
     const command = Object.hasOwn(commands, event.data) ? commands[event.data] : null;
     if (port && command) {
         event.waitUntil(command().then((result) => port.postMessage({ result }), (error) => port.postMessage({ error: error.message })));
@@ -76,7 +125,9 @@ addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
     const path = url.origin === scope.origin && url.pathname.startsWith(scope.pathname) ? url.pathname.slice(scope.pathname.length) : null;
     const file = path === '' || path === 'index.html' ? './' : path;
-    if (event.request.method === 'GET' && paths.has(file)) {
+    if (event.request.method === 'POST' && file === './' && url.searchParams.get('action') === 'share') {
+        event.respondWith(receiveShared(event.request));
+    } else if (event.request.method === 'GET' && paths.has(file)) {
         event.respondWith((async () => {
             const current = await getCurrentCache();
             return current && await (await caches.open(current)).match(new URL(file, scope).href) || fetch(event.request);

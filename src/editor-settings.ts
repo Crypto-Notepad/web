@@ -1,7 +1,7 @@
 import { load, remove, save } from './storage.ts';
 
 /**
- * The look of the text, the same for all notes. Only fonts that every device has: nothing is loaded.
+ * The look of the text, the same for all notes. Only fonts that every device has, and one that the user names: nothing is loaded.
  * The first font of the list is the one of the page, so "system" is as the app was before the setting
  */
 export const fonts = {
@@ -11,7 +11,10 @@ export const fonts = {
     mono: { name: 'Monospaced', family: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' }
 } as const;
 
-export type FontName = keyof typeof fonts;
+/** The user writes the name of an installed font */
+export const ownFont = 'own';
+
+export type FontName = keyof typeof fonts | typeof ownFont;
 
 /** In CSS pixels */
 export const sizes = [12, 14, 16, 18, 20, 22, 24, 28, 32];
@@ -23,6 +26,8 @@ export const paddings = [0, 4, 8, 12, 16, 24, 32, 48, 64];
 
 export interface EditorSettings {
     font: FontName;
+    /** Used if the font is "own" */
+    ownFontName: string;
     size: number;
     tabWidth: number;
     padding: number;
@@ -34,13 +39,24 @@ export interface EditorSettings {
 /** Sent to the document after the look of the text has changed, for the parts that measure the text */
 export const changeEvent = 'editor-settings-change';
 
-export const defaults: EditorSettings = { font: 'system', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false };
+export const defaults: EditorSettings = { font: 'system', ownFontName: '', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false };
 
-const names = { font: 'editor-font', size: 'editor-size', tabWidth: 'editor-tab-width', padding: 'editor-padding', wrap: 'editor-wrap', rightToLeft: 'editor-right-to-left' } as const;
+const names = { font: 'editor-font', ownFontName: 'editor-own-font', size: 'editor-size', tabWidth: 'editor-tab-width', padding: 'editor-padding', wrap: 'editor-wrap', rightToLeft: 'editor-right-to-left' } as const;
 export const settingNames = Object.values(names);
 
 function isFontName(value: string | null): value is FontName {
-    return value !== null && Object.hasOwn(fonts, value);
+    return value !== null && (value === ownFont || Object.hasOwn(fonts, value));
+}
+
+/** The name goes to the style of the page, so it has nothing that could end the string there */
+export const cleanFontName = (name: string): string => name.replace(/["'\\\p{C}]/gu, '').trim().slice(0, 100);
+
+export function getFontFamily({ font, ownFontName }: Pick<EditorSettings, 'font' | 'ownFontName'>): string {
+    if (font !== ownFont) {
+        return fonts[font].family;
+    }
+    const name = cleanFontName(ownFontName);
+    return name === '' ? fonts.system.family : `"${name}", ${fonts.system.family}`;
 }
 
 /** Wrong values, for example from an older version, are replaced with the default ones */
@@ -52,6 +68,7 @@ export function parseSettings(read: (name: string) => string | null): EditorSett
     };
     return {
         font: isFontName(font) ? font : defaults.font,
+        ownFontName: cleanFontName(read(names.ownFontName) ?? defaults.ownFontName),
         size: readNumber('size', sizes),
         tabWidth: readNumber('tabWidth', tabWidths),
         padding: readNumber('padding', paddings),

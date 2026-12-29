@@ -4,19 +4,17 @@ import { clipboardOptions, defaultSettings, hiddenOptions, idleOptions } from '.
 import { registerSettings } from './settings-store.ts';
 import { load, save } from './storage.ts';
 
-/** The settings of locking and clearing the clipboard. Locking is off by default, only the text is hidden */
+/** The settings of locking and clearing the clipboard. Locking is off by default */
 export function startLockSettings(): void {
     const selects = [
         ['#lock-idle', 'lock-idle', idleOptions, defaultSettings.idle],
         ['#lock-hidden', 'lock-hidden', hiddenOptions, defaultSettings.hidden],
         ['#clipboard-clear', 'clipboard-clear', clipboardOptions, defaultSettings.clipboard]
     ] as const;
-    const hideText = get<HTMLInputElement>('#hide-text');
     const show = () => {
         for (const [selector, name, options, fallback] of selects) {
             get<HTMLSelectElement>(selector).value = options.some(([value]) => value === load(name)) ? load(name)! : fallback;
         }
-        hideText.checked = load('hide-text') !== 'no';
         refreshAutoLock();
     };
     for (const [selector, name, options] of selects) {
@@ -27,10 +25,6 @@ export function startLockSettings(): void {
             refreshAutoLock();
         });
     }
-    hideText.addEventListener('change', () => {
-        save('hide-text', hideText.checked ? 'yes' : 'no');
-        refreshAutoLock();
-    });
-    registerSettings({ names: [...selects.map(([, name]) => name), 'hide-text'], show });
+    registerSettings({ names: selects.map(([, name]) => name), show });
     show();
 }
