@@ -10,6 +10,7 @@
 * Keep the note on this device: one setting instead of two similar ones
 * The text is always hidden while the app is in the background, there is no setting for it
 * Export, import and reset have their own section, because they are for all settings
+* The version and the links in About are in the center, with the icon of the app
 * In a low window only the list of settings is scrolled, not the whole window
 
 ## 1.0.0 (2026-12-29)

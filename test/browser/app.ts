@@ -1259,6 +1259,22 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('the panel takes one line on a computer, and the replacement is under the field', async () => {
+            for (const { width, lines } of [{ width: 1100, lines: 1 }, { width: 660, lines: 1 }, { width: 360, lines: 2 }]) {
+                const page = await openApp(server.url, { viewport: { width, height: 500 } });
+                await page.click('#find-button');
+                const getRows = () => page.evaluate(() => new Set([...document.querySelectorAll<HTMLElement>('#find-panel :is(button, label, input[type=text])')]
+                    .filter((element) => element.offsetParent).map((element) => Math.round(element.getBoundingClientRect().top + element.offsetHeight / 2))).size);
+                assert.equal(await getRows(), lines);
+                await page.click('#replace-toggle');
+                assert.equal(await getRows(), lines + 1);
+                const [find, replace] = await page.evaluate(() => ['#find-input', '#replace-input'].map((selector) => document.querySelector(selector)!.getBoundingClientRect()).map(({ left, right }) => [Math.round(left), Math.round(right)]));
+                assert.equal(find![0], replace![0]);
+                assert.ok(lines > 1 || find![1] === replace![1], 'the same width');
+                await close(page);
+            }
+        });
+
         test('uses the shortcuts of a Mac', async () => {
             const page = await openApp();
             await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
@@ -2210,7 +2226,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         });
 
         test('the settings are in sections that fit the screen of a small phone', async () => {
-            const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
+            const commit = /<p id="version"><strong>Crypto Notepad Web<\/strong> [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
                 general: ['Look', 'Theme', 'Colors', 'Customize…', 'Icons', 'Toolbar and status bar', 'Customize…'],
                 editor: ['Text', 'Font', 'Font size', 'Links in the note', 'How to open a web address in the text.', 'Lines', 'Word wrap', 'Long lines continue on the next line.', 'Tab width', 'Left padding', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
@@ -2247,7 +2263,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                         };
                     });
                     heights.add(state.height);
-                    const title = name[0]!.toUpperCase() + name.slice(1);
+                    const title = name === 'all' ? 'Export and reset' : name[0]!.toUpperCase() + name.slice(1);
                     assert.deepEqual({ ...state, height: 0 }, { texts, selected: [title], title, width: viewport.width, wider: 0, scrolled: 0, closeShown: true, small: [], height: 0 }, `${name} ${viewport.width}`);
                 }
                 assert.equal(heights.size, 1, 'the window must not jump');
