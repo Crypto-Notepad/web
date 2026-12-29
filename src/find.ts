@@ -334,6 +334,12 @@ function findText(backward: boolean): boolean {
     return true;
 }
 
+function askForQuery(): void {
+    message = 'Enter the text to find';
+    showStatus();
+    findInput.focus();
+}
+
 function replaceOne(event?: Event): void {
     if (!canReplace() || !session) {
         return;
@@ -341,13 +347,15 @@ function replaceOne(event?: Event): void {
     const { editor } = session;
     const query = findInput.value;
     if (query === '') {
-        findInput.focus();
+        askForQuery();
         return;
     }
-    const { selectionStart: start, selectionEnd: end } = editor;
-    const replaced = isMatch(editor.value, query, start, end, getOptions()) && (replaceText(editor, start, end, replaceInput.value), true);
-    const hasNext = findText(false);
-    if (replaced && !hasNext) {
+    // The next match is replaced at once, even if it was not shown yet: a tap that only selects it looks like a broken button
+    const isFound = isMatch(editor.value, query, editor.selectionStart, editor.selectionEnd, getOptions()) || findText(false);
+    if (isFound) {
+        replaceText(editor, editor.selectionStart, editor.selectionEnd, replaceInput.value);
+    }
+    if (isFound && !findText(false)) {
         message = 'No more matches';
         showStatus();
     }
@@ -364,7 +372,7 @@ function replaceEverything(): void {
     const { editor } = session;
     const query = findInput.value;
     if (query === '') {
-        findInput.focus();
+        askForQuery();
         return;
     }
     const result = replaceAll(editor.value, query, replaceInput.value, getOptions());
