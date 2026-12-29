@@ -6,6 +6,7 @@
 * On a phone a swipe to the right goes back in the settings
 * Find and replace takes one line on a computer and less place on a phone
 * Replace works with the first click, before it only showed the match
+* The note stays open after an update, the password is not asked again
 * New themes: Paper, Midnight and Black
 * Any installed font can be used: Settings > Editor > Font > Other…
 * On Android a .cnp file can be opened with Share from another app

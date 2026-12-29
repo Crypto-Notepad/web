@@ -29,6 +29,7 @@ import { startMoreMenu } from './more-menu.ts';
 import { showStatus, startStatusBar } from './status-bar.ts';
 import { startToolbarItems } from './toolbar-items.ts';
 import { startUpdates } from './updates.ts';
+import { keepSecret, takeSecret } from './update-secret.ts';
 import { startInstall } from './install.ts';
 import { getAction, isFileLaunch, isShareLaunch, startShortcuts, takeShared } from './shortcuts.ts';
 import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
@@ -670,12 +671,13 @@ function isUntouched(): boolean {
     return !locked && note.password === null && note.savedText === '' && editor.value === '';
 }
 
-/** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept */
+/** Shows the note that was opened before the page was reloaded or closed. It is locked, because the password is never kept. Only after an update it is opened at once */
 async function showOpened(): Promise<void> {
     const opened = await claimOpened();
     if (!opened) {
         return;
     }
+    const secretRequest = takeSecret(opened.id);
     const restored: RestoredFile = { draft: null, releaseDraft: () => undefined, isAllowed: null };
     let usesKeyFile: boolean;
     try {
@@ -695,6 +697,16 @@ async function showOpened(): Promise<void> {
         return;
     }
     showRestored(opened, restored, usesKeyFile);
+    const secret = await secretRequest;
+    const password = lockPanel.input('password');
+    if (secret && locked?.restored === restored && !isBusy && password.value === '') {
+        password.value = secret.password;
+        if (secret.keyFile) {
+            lockPanel.keyFile = secret.keyFile;
+        }
+        await unlock();
+        password.value = '';
+    }
 }
 
 function showRestored(opened: OpenedRecord, restored: RestoredFile, usesKeyFile: boolean): void {
@@ -782,7 +794,7 @@ async function unlockRestored({ encrypted, position }: LockedNote, restored: Res
     update();
 }
 
-/** Asks about the changes before the update. The page is reloaded after it, and the note is shown locked */
+/** Asks about the changes before the update. The page is reloaded after it, and the note is opened again */
 async function prepareUpdate(): Promise<boolean> {
     if (!isChanged()) {
         return true;
@@ -951,8 +963,12 @@ function start(): void {
     }
     void startUpdates({
         prepare: prepareUpdate,
-        reload: () => {
+        reload: async () => {
             isReloading = true;
+            const id = getOpenedId();
+            if (id !== null && !locked && note.password !== null) {
+                await keepSecret(id, { password: note.password, keyFile: note.keyFile });
+            }
             location.reload();
         }
     });
