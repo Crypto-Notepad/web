@@ -2,7 +2,7 @@ import { ask, get } from './dialogs.ts';
 import { openSettings } from './settings.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
-import { type ColorName, type Colors, dark, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
+import { type ColorName, type Colors, dark, extraThemes, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
 import { updateTopBar } from './top-bar.ts';
 
 /** The rows of the window of colors */
@@ -21,7 +21,7 @@ const pairs: [text: ColorName, back: ColorName][] = [
     ['windowText', 'fieldBack'], ['windowText', 'buttonBack']
 ];
 const minContrast = 3;
-const standard = ['system', 'light', 'dark'];
+const standard = ['system', 'light', 'dark', ...extraThemes.keys()];
 
 const darkDevice = matchMedia('(prefers-color-scheme: dark)');
 let selected = 'system';
@@ -31,10 +31,10 @@ const fields = new Map<ColorName, { picker: HTMLInputElement; code: HTMLInputEle
 
 const getCustom = () => themes.find(({ name }) => name === selected) ?? null;
 const isDarkStandard = () => selected === 'dark' || selected !== 'light' && darkDevice.matches;
-const getColors = (): Colors => getCustom()?.colors ?? (isDarkStandard() ? dark : light);
+const getColors = (): Colors => (getCustom() ?? extraThemes.get(selected))?.colors ?? (isDarkStandard() ? dark : light);
 
 function apply(): void {
-    const custom = getCustom();
+    const custom = getCustom() ?? extraThemes.get(selected) ?? null;
     const root = document.documentElement;
     // The standard themes are in the styles of the page
     for (const [selector, values] of getStyles(getColors())) {
@@ -65,7 +65,7 @@ function show(): void {
         picker.disabled = code.disabled = !canChange;
     }
     const nameField = get<HTMLInputElement>('#theme-name');
-    nameField.value = custom?.name ?? (isDarkStandard() ? 'Dark' : 'Light');
+    nameField.value = (custom ?? extraThemes.get(selected))?.name ?? (isDarkStandard() ? 'Dark' : 'Light');
     nameField.disabled = custom === null;
     get<HTMLButtonElement>('#theme-new').disabled = themes.length >= maxThemes;
     get<HTMLButtonElement>('#theme-delete').disabled = custom === null;
@@ -117,7 +117,7 @@ function rename(name: string): void {
         showNameError('');
         return;
     }
-    const error = getNameError(name, themes.filter((theme) => theme !== custom));
+    const error = getNameError(name, [...extraThemes.values(), ...themes.filter((theme) => theme !== custom)]);
     if (error) {
         showNameError(error);
         return;
