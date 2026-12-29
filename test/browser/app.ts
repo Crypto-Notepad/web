@@ -2838,6 +2838,32 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('opens files that are shared by another app, and they never go to the server', { skip: engine.name() !== 'chromium' }, async () => {
+            const share = '<form method="post" enctype="multipart/form-data" action="./?action=share"><input type="file" name="file" multiple><button>Share</button></form>';
+            const ownServer = await startServer(new Map([['share.html', share]]));
+            const page = await openApp(ownServer.url);
+            await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+            await page.goto(`${ownServer.url}share.html`);
+            await page.waitForFunction(() => navigator.serviceWorker.controller);
+            await page.setInputFiles('input', ['one', 'two'].map((name) => ({ name: `${name}.cnp`, mimeType: 'application/octet-stream', buffer: Buffer.from(referenceEncrypt(`text of ${name}`, password, null)) })));
+            ownServer.requests.length = 0;
+            await page.click('button');
+            for (const name of ['one', 'two']) {
+                await page.waitForFunction((name) => document.querySelector('#open-dialog[open] #open-title')?.textContent === `${name}.cnp`, name);
+                await page.fill('#open-dialog [name=password]', password);
+                await page.click('#open-dialog .primary');
+                await page.waitForFunction((name) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === `text of ${name}`, name);
+            }
+            assert.deepEqual(ownServer.requests.filter((name) => name !== 'service-worker.js'), []);
+            assert.equal(page.url(), ownServer.url, 'a reload does not repeat it');
+            // The files are not kept
+            await page.goto(`${ownServer.url}?action=share`);
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /The shared file has not come/);
+            await page.close();
+            ownServer.close();
+        });
+
         /** The files of the next version: only the page is changed */
         function makeNextVersion(version: string) {
             const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<p id="version">).*?(?=<\/p>)/, '$1new version');
