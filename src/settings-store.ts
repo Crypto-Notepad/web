@@ -65,6 +65,6 @@ async function importAll(): Promise<void> {
 
 export function startSettingsStore(): void {
     get('#reset-settings').addEventListener('click', () => void resetAll());
-    get('#export-settings').addEventListener('click', () => void exportAll().catch((error) => showError('Unable to export the settings:', error)));
-    get('#import-settings').addEventListener('click', () => void importAll().catch((error) => showError('Unable to import the settings:', error)));
+    get('#export-settings').addEventListener('click', () => void exportAll().catch((error) => showError('Unable to export the settings.', error)));
+    get('#import-settings').addEventListener('click', () => void importAll().catch((error) => showError('Unable to import the settings.', error)));
 }

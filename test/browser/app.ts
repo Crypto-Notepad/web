@@ -437,7 +437,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             ] as const) {
                 await selectText(page, name, content);
                 assert.match(await messageText(page), message, name);
-                assert.match(await messageText(page), /^Unable to open the file:/);
+                assert.match(await messageText(page), /^Unable to open the file\./);
                 await page.click('#message-dialog .primary');
                 await page.waitForSelector('#message-dialog', { state: 'hidden' });
                 assert.equal(await getText(page), text, 'there is no question about the changes, and the text stays');

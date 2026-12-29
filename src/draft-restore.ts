@@ -84,7 +84,7 @@ async function offer(record: DraftRecord, number: number, count: number, apply: 
         try {
             await deleteOrphan(record.id);
         } catch (error) {
-            await showError('Unable to delete the copy:', error);
+            await showError('Unable to delete the copy.', error);
         }
         return true;
     }
@@ -97,7 +97,7 @@ async function offer(record: DraftRecord, number: number, count: number, apply: 
         const adopt = () => adoptDraft(record, session, result.password, result.keyFile, name);
         await apply({ id: record.id, name, text, password: result.password, keyFile: result.keyFile }, adopt);
     } catch (error) {
-        await showError('Unable to restore the note:', getErrorText(error));
+        await showError('Unable to restore the note.', getErrorText(error));
     }
     return true;
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Error messages end with a period instead of a colon before the reason
+
 ## 1.1.1 (2026-12-29)
 
 * New look of the settings: sections with icons, groups and switches, full screen on a phone

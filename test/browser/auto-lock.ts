@@ -278,7 +278,7 @@ export function testAutoLock(engine: BrowserType): void {
             const clock = page.context().clock;
             await clock.fastForward(70_000);
             await page.waitForSelector('#message-dialog[open]');
-            assert.match((await page.textContent('#message-text'))!, /Unable to lock the note:\nNo workers/);
+            assert.match((await page.textContent('#message-text'))!, /Unable to lock the note\.\nNo workers/);
             assert.equal(await isCovered(page), null, 'the message is visible');
             assert.equal(await page.textContent('#state'), 'Not locked');
             await page.click('#message-dialog .primary');
