@@ -1367,12 +1367,9 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await openReplace(page);
             await page.keyboard.type('ONE');
             await page.fill('#replace-input', 'a<b');
-            await page.click('#replace-button');
-            assert.equal(await getSelection(page), 'one@0', 'the first click finds the match');
-            assert.equal(await getText(page), 'one two one\ntwo one');
             assert.equal(await isChanged(page), false);
             await page.click('#replace-button');
-            assert.equal(await getText(page), 'a<b two one\ntwo one');
+            assert.equal(await getText(page), 'a<b two one\ntwo one', 'the first click replaces');
             assert.equal(await getSelection(page), 'one@8');
             assert.equal(await getStatus(page), '1 of 2');
             assert.equal(await isChanged(page), true);
@@ -1394,8 +1391,6 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#find-input', 'two');
             await page.fill('#replace-input', 'X');
             await page.keyboard.press('Enter');
-            assert.equal(await getSelection(page), 'two@4');
-            await page.keyboard.press('Enter');
             assert.equal(await getText(page), 'one X one\ntwo one');
             assert.equal(await getSelection(page), 'two@10');
             assert.equal(await getFocus(page), 'replace-input');
@@ -1405,6 +1400,16 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.fill('#find-input', 'xyz');
             await page.click('#replace-all-button');
             assert.equal(await getStatus(page), 'Not found');
+            const before = await getText(page);
+            await page.click('#replace-button');
+            assert.equal(await getStatus(page), 'Not found');
+            for (const button of ['#replace-button', '#replace-all-button']) {
+                await page.fill('#find-input', '');
+                await page.click(button);
+                assert.equal(await getStatus(page), 'Enter the text to find');
+                assert.equal(await getFocus(page), 'find-input');
+            }
+            assert.equal(await getText(page), before);
             await close(page);
         });
 
