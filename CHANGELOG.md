@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-29)
 
 * The first stable version
 * The name of the file is in the status bar, and there is more place for the text
