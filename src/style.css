@@ -2,6 +2,7 @@
 @import "./editor.css";
 @import "./generator.css";
 @import "./more-menu.css";
+@import "./settings.css";
 @import "./theme.css";
 
 /* The colors are the same as in the light and dark themes of the Windows app */
@@ -416,7 +417,7 @@ footer > * {
     padding: 0 8px;
 }
 
-footer > span {
+footer > :not(#state) {
     border-left: 1px solid var(--line);
 }
 
@@ -684,72 +685,6 @@ fieldset:disabled button,
     overflow-wrap: anywhere;
 }
 
-/* Only the selected tab is scrolled, and only if it doesn't fit. The title, the tabs and the buttons stay in their places */
-#settings-dialog {
-    width: min(520px, calc(100% - 24px));
-    overflow: hidden;
-    font-size: 14px;
-}
-
-#settings-dialog[open],
-#settings-dialog form {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-}
-
-#settings-dialog form > :not(.panels) {
-    flex: none;
-}
-
-#settings-dialog p {
-    margin: 0 0 8px;
-}
-
-.tabs {
-    display: flex;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--divider);
-}
-
-.tabs button {
-    flex: 1;
-    -webkit-user-select: none;
-    user-select: none;
-    min-height: 40px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: var(--soft);
-}
-
-.tabs button[aria-selected=true] {
-    border-color: var(--accent);
-    color: inherit;
-    font-weight: 600;
-}
-
-/* All tabs are in the same place, so the window has the height of the highest one and doesn't jump */
-.panels {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    min-height: 0;
-    margin: 0 -20px; /* the scroll bar is at the edge of the window */
-}
-
-.panels > div {
-    grid-area: 1 / 1;
-    min-width: 0;
-    padding: 0 20px;
-    overflow: hidden auto;
-    overscroll-behavior: contain;
-    visibility: hidden;
-}
-
-.panels > .selected {
-    visibility: visible;
-}
-
 #update-dialog {
     width: min(440px, calc(100% - 24px));
     font-size: 14px;
@@ -771,90 +706,6 @@ fieldset:disabled button,
     margin-bottom: 6px;
 }
 
-#settings-dialog .group {
-    margin-top: 14px;
-    padding-top: 2px;
-    border-top: 1px solid var(--divider);
-}
-
-#settings-dialog .group h3 {
-    margin: 8px 0 8px;
-}
-
-/* The name and the explanation are on the left, the list or the checkbox is on the right */
-.option {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0 14px;
-    min-height: 40px;
-    margin-bottom: 10px;
-}
-
-.option small {
-    grid-column: 1;
-    color: var(--soft);
-    font-size: 13px;
-    line-height: 1.35;
-}
-
-.option :is(select, input) {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-}
-
-.option:not(:has(small)) :is(select, input) {
-    grid-row: 1;
-}
-
-.option select {
-    width: 180px;
-    height: 36px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--field);
-    font-size: 16px; /* iPhone enlarges the page if it is smaller */
-}
-
-#security-settings select {
-    width: 130px;
-}
-
-.option select:focus {
-    border-color: var(--accent);
-    outline: 1px solid var(--accent);
-    outline-offset: 0;
-}
-
-#settings-dialog .group > .buttons {
-    margin-top: 8px;
-}
-
-#settings-dialog form > .buttons:last-child {
-    margin: 0 -20px -10px;
-    padding: 10px 20px 0;
-    border-top: 1px solid var(--divider);
-}
-
-@media (max-height: 420px) {
-    #settings-dialog {
-        padding: 10px 20px;
-    }
-
-    #settings-dialog h2 {
-        margin-bottom: 0;
-    }
-
-    .tabs {
-        margin-bottom: 6px;
-    }
-
-    #settings-dialog form > .buttons:last-child {
-        margin-bottom: 0;
-    }
-}
-
 .check {
     display: flex;
     align-items: center;
@@ -863,15 +714,13 @@ fieldset:disabled button,
     margin-bottom: 4px;
 }
 
-.check input,
-.option input {
+.check input {
     flex: none;
     width: 20px;
     height: 20px;
     accent-color: var(--accent);
 }
 
-#update-state:empty,
 #update-changes:empty {
     display: none;
 }
@@ -935,12 +784,6 @@ fieldset:disabled button,
 
 #update-checksum {
     overflow-wrap: anywhere;
-}
-
-.links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
 }
 
 a {

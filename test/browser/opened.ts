@@ -4,6 +4,7 @@ import type { Browser, BrowserContext, BrowserType, Page } from 'playwright';
 import type { OpenedRecord } from '../../src/opened-note.ts';
 import { hashKeyFile, referenceDecrypt, referenceEncrypt } from '../reference.ts';
 import { startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'пароль 123';
 const text = 'First line\nSecond line of the note';
@@ -287,11 +288,13 @@ export function testOpened(engine: BrowserType): void {
             await assertEmpty(second);
             assert.equal((await getRecords(second)).length, 1, 'kept, a stopped tab can need it');
             await second.click('#settings-button');
-            await second.click('#files-tab');
+            await openSection(second, 'files');
             assert.equal(await second.isChecked('#open-last'), false);
             await second.uncheck('#keep-opened');
-            assert.equal(await second.isDisabled('#open-last'), true, 'nothing to open');
-            await second.check('#keep-opened');
+            await second.check('#open-last');
+            assert.equal(await second.isChecked('#keep-opened'), true, 'it is needed for the last note');
+            await second.uncheck('#keep-opened');
+            assert.equal(await second.isChecked('#open-last'), false, 'nothing to open');
             await second.check('#open-last');
             await second.click('#settings-dialog .cancel');
             await openNote(second, 'second.cnp');
@@ -324,7 +327,7 @@ export function testOpened(engine: BrowserType): void {
             assert.equal((await getRecords(page)).length, 2);
             assert.equal(await page.isChecked('#keep-opened'), true, 'on by default');
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.uncheck('#keep-opened');
             await page.click('#settings-dialog .cancel');
             await waitForRecords(page, (records) => records.length === 0);
@@ -339,7 +342,7 @@ export function testOpened(engine: BrowserType): void {
             await page.waitForTimeout(300);
             assert.deepEqual(await getRecords(page), []);
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.check('#keep-opened');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
             // A file with settings turns it off in the same way, also for the notes of closed windows
@@ -347,7 +350,7 @@ export function testOpened(engine: BrowserType): void {
             await openNote(other, 'other.cnp');
             await waitForRecords(page, (records) => records.length === 2);
             await other.close();
-            await page.click('#general-tab');
+            await openSection(page, 'general');
             const settings = page.waitForEvent('filechooser');
             await page.click('#import-settings');
             await (await settings).setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from('{"app": "Crypto Notepad Web", "settings": {"keep-opened": "no"}}') });
@@ -374,7 +377,7 @@ export function testOpened(engine: BrowserType): void {
             await page.reload();
             const setOn = async (isOn: boolean) => {
                 await page.click('#settings-button');
-                await page.click('#files-tab');
+                await openSection(page, 'files');
                 await page.setChecked('#keep-key-file', isOn);
                 await page.click('#settings-dialog .cancel');
             };
@@ -385,7 +388,7 @@ export function testOpened(engine: BrowserType): void {
                 await page.waitForTimeout(200);
             };
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             assert.equal(await page.isChecked('#keep-key-file'), false);
             await page.click('#settings-dialog .cancel');
             await setOn(true);
@@ -517,7 +520,7 @@ export function testOpened(engine: BrowserType): void {
             assert.equal(await page.inputValue('#editor'), 'second');
             // Turned off by the user: nothing is kept
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.uncheck('#keep-changes');
             await page.click('#settings-dialog .cancel');
             await page.evaluate(() => { window.showSaveFilePicker = () => { document.title = 'stopped'; return new Promise(() => undefined); }; });

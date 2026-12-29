@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* New look of the settings: sections with icons, groups and switches, full screen on a phone
+* On a phone a swipe to the right goes back in the settings
+* The status bar starts with Ready, then the name of the file
+* Open the last note at startup can always be turned on
+* Hide the text when you leave is not shown on an iPhone, where it can't work
 * In a low window only the list of settings is scrolled, not the whole window
 
 ## 1.0.0 (2026-12-29)

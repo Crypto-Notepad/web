@@ -17,39 +17,6 @@
     color: color-mix(in srgb, var(--field-text) 60%, var(--field));
 }
 
-.option > button,
-.pair {
-    grid-column: 2;
-    width: 180px;
-}
-
-.pair {
-    display: flex;
-    gap: 8px;
-}
-
-.option .pair ~ small {
-    grid-column: 1 / -1;
-    margin-top: 6px;
-}
-
-.pair button {
-    flex: 1;
-}
-
-.option button {
-    height: 36px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--button);
-}
-
-@media (hover: hover) {
-    .option button:hover {
-        background: var(--button-hover);
-    }
-}
-
 /* The window doesn't cover the page more than it is needed, because the page shows the changes at once */
 /* Only for a moment, see theme.ts */
 .ios-bar {

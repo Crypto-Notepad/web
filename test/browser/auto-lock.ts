@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import type { Browser, BrowserType, Page } from 'playwright';
 import { referenceEncrypt } from '../reference.ts';
 import { startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'Їжак 1';
 const secret = 'secret text 4711';
@@ -320,7 +321,7 @@ export function testAutoLock(engine: BrowserType): void {
         test('the settings are remembered', async () => {
             const page = await openApp();
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '300');
             await page.selectOption('#clipboard-clear', '30');
@@ -346,13 +347,14 @@ export function testAutoLock(engine: BrowserType): void {
             const page = await openApp();
             await page.fill('#editor', secret);
             await page.click('#settings-button');
+            await openSection(page, 'general');
             await page.selectOption('#theme-select', 'dark');
-            await page.click('#security-tab');
+            await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
             await page.selectOption('#lock-hidden', '60');
             await page.selectOption('#clipboard-clear', '30');
             await page.uncheck('#hide-text');
-            await page.click('#about-tab');
+            await openSection(page, 'about');
             await page.check('#check-updates');
             await page.evaluate(() => localStorage.setItem('crypto-notepad-generator', '{"length":40}'));
             await page.click('#reset-settings');

@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import type { Browser, BrowserContext, BrowserType, Page } from 'playwright';
 import { hashKeyFile, referenceDecrypt, referenceEncrypt } from '../reference.ts';
 import { startServer } from './server.ts';
+import { openSection } from './settings.ts';
 
 const password = 'Їжак 1';
 const secret = 'secret text 4711 with a long line, more than a hundred characters, so that a note without a password is long enough to be a loss.';
@@ -361,7 +362,7 @@ export function testDrafts(engine: BrowserType): void {
             await waitForCopy(first, secret);
             const second = await newPage(context);
             await second.click('#settings-button');
-            await second.click('#files-tab');
+            await openSection(second, 'files');
             await second.uncheck('#keep-changes');
             await waitForNoCopy(second);
             await first.waitForFunction(() => !document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
@@ -481,11 +482,12 @@ export function testDrafts(engine: BrowserType): void {
             await pause(page);
             await waitForCopy(page, secret);
             await page.click('#settings-button');
+            await openSection(page, 'about');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForTimeout(300);
             assert.equal((await getRecords(page)).length, 1, 'the reset keeps the copy');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.uncheck('#keep-changes');
             await waitForNoCopy(page);
             await page.click('#settings-dialog .cancel');
@@ -497,7 +499,7 @@ export function testDrafts(engine: BrowserType): void {
             await page.reload();
             await page.click('#settings-button');
             assert.equal(await page.isChecked('#keep-changes'), false, 'remembered');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.check('#keep-changes');
             await page.click('#settings-dialog .cancel');
             await openNote(page);
@@ -506,8 +508,9 @@ export function testDrafts(engine: BrowserType): void {
             await waitForCopy(page, `${secret} on`);
             // The standard value is on
             await page.click('#settings-button');
-            await page.click('#files-tab');
+            await openSection(page, 'files');
             await page.uncheck('#keep-changes');
+            await openSection(page, 'about');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
@@ -526,7 +529,7 @@ export function testDrafts(engine: BrowserType): void {
             await restoreDialog(next);
             await next.click('#restore-dialog .cancel');
             await next.click('#settings-button');
-            await next.click('#files-tab');
+            await openSection(next, 'files');
             await next.uncheck('#keep-changes');
             await next.waitForSelector('#message-dialog[open]');
             assert.equal(await next.textContent('#message-text'), 'Delete the saved copies of unsaved text?');

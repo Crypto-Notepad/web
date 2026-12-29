@@ -841,7 +841,7 @@ function addEventListeners(): void {
         }
     });
 
-    get('#single-file-link').hidden = IS_SINGLE_FILE;
+    get('#single-file').hidden = IS_SINGLE_FILE;
 
     const viewport = window.visualViewport;
     if (viewport && navigator.maxTouchPoints > 0) {
