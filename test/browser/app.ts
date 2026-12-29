@@ -1595,6 +1595,37 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('uses an installed font by its name, and says if there is none', async () => {
+            const page = await openApp();
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            assert.equal(await page.isVisible('#editor-own-font'), false);
+            await page.selectOption('#editor-font', 'own');
+            assert.equal(await getFocus(page), 'editor-own-font');
+            const enter = async (name: string) => {
+                await page.fill('#editor-own-font', name);
+                await page.keyboard.press('Tab');
+                return [(await editorStyle(page)).family, await page.textContent('#editor-own-font-info')];
+            };
+            const name = await page.evaluate(() => {
+                const context = document.createElement('canvas').getContext('2d')!;
+                const getWidth = (family: string) => { context.font = `72px ${family}`; return context.measureText('mmmmwwwwiiii').width; };
+                return ['Georgia', 'Courier New', 'DejaVu Sans Mono', 'Liberation Serif', 'DejaVu Sans'].find((name) => ['monospace', 'serif', 'sans-serif'].some((family) => getWidth(`"${name}", ${family}`) !== getWidth(family)))!;
+            });
+            assert.deepEqual(await enter(name), [`${name}, ${systemFont}`, 'It has to be installed on this device.']);
+            assert.deepEqual(await enter('No Such Font 123'), [`No Such Font 123, ${systemFont}`, 'The browser can\'t find this font, so the standard one is used.']);
+            await enter(name);
+            await page.reload();
+            assert.equal((await editorStyle(page)).family, `${name}, ${systemFont}`, 'remembered');
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            assert.equal(await page.inputValue('#editor-own-font'), name);
+            await page.selectOption('#editor-font', 'mono');
+            assert.equal(await page.isVisible('#editor-own-font'), false);
+            assert.match((await editorStyle(page)).family, /monospace$/);
+            await close(page);
+        });
+
         test('ignores wrong saved settings of the editor', async () => {
             const page = await openApp();
             await page.evaluate(() => {
