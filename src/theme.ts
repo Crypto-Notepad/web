@@ -1,8 +1,9 @@
-import { getDevice, isIos } from './device.ts';
 import { ask, get } from './dialogs.ts';
+import { openSettings } from './settings.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 import { type ColorName, type Colors, dark, formatThemes, getContrast, getFreeName, getNameError, getStyles, light, maxNameLength, maxThemes, parseColor, parseThemes, type Theme } from './theme-colors.ts';
+import { updateTopBar } from './top-bar.ts';
 
 /** The rows of the window of colors */
 const rows: [name: string, back: ColorName, text: ColorName | null][] = [
@@ -24,7 +25,6 @@ const standard = ['system', 'light', 'dark'];
 
 const darkDevice = matchMedia('(prefers-color-scheme: dark)');
 let selected = 'system';
-let barColor = '';
 let themes: Theme[] = [];
 let select: HTMLSelectElement;
 const fields = new Map<ColorName, { picker: HTMLInputElement; code: HTMLInputElement }>();
@@ -49,27 +49,7 @@ function apply(): void {
     }
     root.dataset.theme = custom ? root.style.colorScheme : isDarkStandard() ? 'dark' : 'light';
     root.toggleAttribute('data-custom-theme', custom !== null);
-    const color = getComputedStyle(root).getPropertyValue('--panel').trim();
-    if (color !== barColor) {
-        barColor = color;
-        get('meta[name="theme-color"]').setAttribute('content', color);
-        refreshIosBar(color);
-    }
-}
-
-/**
- * Since iOS 26 the strip with the clock has the color of the page and not of `theme-color`. WebKit looks at the color only when a fixed element
- * appears or disappears, so without it the strip keeps the color of the first moment, when the page was still light
- */
-function refreshIosBar(color: string): void {
-    if (!isIos(getDevice())) {
-        return;
-    }
-    const strip = document.createElement('div');
-    strip.className = 'ios-bar';
-    strip.style.background = color;
-    document.body.append(strip);
-    requestAnimationFrame(() => requestAnimationFrame(() => strip.remove()));
+    updateTopBar();
 }
 
 function show(): void {
@@ -223,7 +203,7 @@ export function startTheme(): void {
         dialog.showModal();
         dialog.scrollTop = 0;
     });
-    dialog.addEventListener('close', () => get('#settings-button').click());
+    dialog.addEventListener('close', () => openSettings('general'));
     get('.cancel', dialog).addEventListener('click', () => dialog.close());
     get('#theme-new').addEventListener('click', () => add());
     get('#theme-delete').addEventListener('click', () => void deleteTheme());

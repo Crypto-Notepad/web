@@ -95,9 +95,9 @@
     </div>
 
     <footer role="status">
+        <span id="state">Ready</span>
         <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
         <span id="read-only-tag" hidden><span class="tag">Read-Only</span></span>
-        <span id="state">Ready</span>
         <span id="length">Length: 0</span>
         <span id="lines">Lines: 1</span>
         <span id="size" hidden></span>
@@ -276,164 +276,224 @@
 
     <dialog id="settings-dialog" aria-labelledby="settings-title">
         <form>
-            <h2 tabindex="-1" autofocus>{{Settings}}<span id="settings-title">Settings</span></h2>
-            <div class="tabs" role="tablist" aria-labelledby="settings-title">
-                <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">General</button>
-                <button type="button" role="tab" id="editor-tab" aria-controls="editor-settings" aria-selected="false" tabindex="-1">Editor</button>
-                <button type="button" role="tab" id="security-tab" aria-controls="security-settings" aria-selected="false" tabindex="-1">Security</button>
-                <button type="button" role="tab" id="files-tab" aria-controls="files-settings" aria-selected="false" tabindex="-1">Files</button>
-                <button type="button" role="tab" id="about-tab" aria-controls="about-settings" aria-selected="false" tabindex="-1">About</button>
-            </div>
-            <div class="panels">
-                <div role="tabpanel" id="general-settings" aria-labelledby="general-tab">
-                    <label class="option">
-                        <span>Theme</span>
-                        <select id="theme-select">
-                            <option value="system" data-standard>Same as the device</option>
-                            <option value="light" data-standard>Light</option>
-                            <option value="dark" data-standard>Dark</option>
-                        </select>
-                    </label>
-                    <div class="option">
-                        <span>Colors</span>
-                        <button type="button" id="theme-edit">Own theme…</button>
-                    </div>
-                    <label class="option">
-                        <span>Icons</span>
-                        <select id="icons-select">
-                            <option value="color">Fluent Color</option>
-                            <option value="line">Fluent Line</option>
-                            <option value="tabler">Tabler</option>
-                        </select>
-                    </label>
-                    <div class="option">
-                        <span>Toolbar</span>
-                        <button type="button" id="toolbar-edit">Customize…</button>
-                    </div>
-                    <div class="option">
-                        <span>Settings file</span>
-                        <span class="pair">
-                            <button type="button" id="export-settings">Export</button>
-                            <button type="button" id="import-settings">Import</button>
-                        </span>
-                        <small>To move them to another device. Without notes and passwords.</small>
-                    </div>
-                </div>
-                <div role="tabpanel" id="editor-settings" aria-labelledby="editor-tab">
-                    <label class="option">
-                        <span>Font</span>
-                        <select id="editor-font"></select>
-                    </label>
-                    <label class="option">
-                        <span>Font size</span>
-                        <select id="editor-size"></select>
-                    </label>
-                    <label class="option">
-                        <span>Tab width</span>
-                        <select id="editor-tab-width"></select>
-                    </label>
-                    <label class="option">
-                        <span>Left padding</span>
-                        <select id="editor-padding"></select>
-                    </label>
-                    <label class="option">
-                        <span>Open links</span>
-                        <select id="editor-links"></select>
-                    </label>
-                    <label class="option">
-                        <span id="editor-wrap-name">Word wrap</span>
-                        <input type="checkbox" id="editor-wrap" aria-labelledby="editor-wrap-name" aria-describedby="editor-wrap-info">
-                        <small id="editor-wrap-info">Long lines continue on the next line.</small>
-                    </label>
-                    <label class="option">
-                        <span id="editor-rtl-name">Right-to-left reading</span>
-                        <input type="checkbox" id="editor-rtl" aria-labelledby="editor-rtl-name" aria-describedby="editor-rtl-info">
-                        <small id="editor-rtl-info">For Arabic, Hebrew and other such languages.</small>
-                    </label>
-                </div>
-                <div role="tabpanel" id="security-settings" aria-labelledby="security-tab">
-                    <label class="option">
-                        <span id="lock-idle-name">Auto lock</span>
-                        <select id="lock-idle" aria-labelledby="lock-idle-name" aria-describedby="lock-idle-info"></select>
-                        <small id="lock-idle-info">Locks the note if you don't type or click.</small>
-                    </label>
-                    <label class="option">
-                        <span id="lock-hidden-name">Lock when you leave</span>
-                        <select id="lock-hidden" aria-labelledby="lock-hidden-name" aria-describedby="lock-hidden-info"></select>
-                        <small id="lock-hidden-info">When the app is minimized, or another tab is open.</small>
-                    </label>
-                    <label class="option">
-                        <span id="hide-text-name">Hide the text when you leave</span>
-                        <input type="checkbox" id="hide-text" aria-labelledby="hide-text-name" aria-describedby="hide-text-info">
-                        <small id="hide-text-info">The list of open apps shows an empty page.</small>
-                    </label>
-                    <label class="option">
-                        <span id="clipboard-clear-name">Clear copied text</span>
-                        <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
-                        <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
-                    </label>
-                </div>
-                <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
-                    <label class="option">
-                        <span id="keep-changes-name">Restore unsaved changes</span>
-                        <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
-                        <small id="keep-changes-info">Keeps an encrypted copy until you save.</small>
-                    </label>
-                    <label class="option">
-                        <span id="keep-opened-name">Remember the opened note</span>
-                        <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
-                        <small id="keep-opened-info">Shown locked after a reload or an update. Its name is readable.</small>
-                    </label>
-                    <label class="option">
-                        <span id="open-last-name">Open the last note at startup</span>
-                        <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
-                        <small id="open-last-info">It is locked until you enter the password.</small>
-                    </label>
-                    <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
-                    <label class="option" id="keep-key-file-option" hidden>
-                        <span id="keep-key-file-name">Remember the last key file</span>
-                        <input type="checkbox" id="keep-key-file" aria-labelledby="keep-key-file-name" aria-describedby="keep-key-file-info">
-                        <small id="keep-key-file-info">Less secure: anyone who uses this browser can see which file it is.</small>
-                    </label>
-                    <label class="option" id="recent-option" hidden>
-                        <span id="recent-on-name">Recent files</span>
-                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
-                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
-                    </label>
-                </div>
-                <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
-                    <p id="version">Crypto Notepad Web {{version}} {{commit}}</p>
-                    <p class="links">
-                        <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
-                        <a id="documentation-link" href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
-                        <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
-                        <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
-                    </p>
-                    <section class="group" id="updates">
-                        <h3>Updates</h3>
-                    <label class="option">
-                        <span id="check-updates-name">Check for new versions once a day</span>
-                        <input type="checkbox" id="check-updates" aria-labelledby="check-updates-name" aria-describedby="check-updates-info">
-                        <small id="check-updates-info">Only the version number is requested. Nothing about you is sent.</small>
-                    </label>
-                        <p id="update-state" role="status"></p>
-                        <div class="buttons">
-                            <button type="button" id="check-button">Check now</button>
-                        </div>
-                    </section>
-                    <section class="group" id="install" hidden>
-                        <h3>Install</h3>
-                        <p id="install-text" class="hint" hidden></p>
-                        <div class="buttons" id="install-buttons" hidden>
-                            <button type="button" id="install-app-button">Install the app</button>
-                        </div>
-                    </section>
+            <div class="sections">
+                <h2 tabindex="-1" autofocus id="settings-title">Settings</h2>
+                <div class="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="settings-title">
+                    <button type="button" role="tab" id="general-tab" aria-label="General" aria-controls="general-settings" aria-selected="true">{{General}}<span>General<small>Theme, icons, toolbar</small></span></button>
+                    <button type="button" role="tab" id="editor-tab" aria-label="Editor" aria-controls="editor-settings" aria-selected="false" tabindex="-1">{{Editor}}<span>Editor<small>Font, size, links</small></span></button>
+                    <button type="button" role="tab" id="security-tab" aria-label="Security" aria-controls="security-settings" aria-selected="false" tabindex="-1">{{Security}}<span>Security<small>Locking, clipboard</small></span></button>
+                    <button type="button" role="tab" id="files-tab" aria-label="Files" aria-controls="files-settings" aria-selected="false" tabindex="-1">{{Open}}<span>Files<small>Unsaved changes, recent files</small></span></button>
+                    <button type="button" role="tab" id="about-tab" aria-label="About" aria-controls="about-settings" aria-selected="false" tabindex="-1">{{About}}<span>About<small>Version, updates, installing</small></span></button>
                 </div>
             </div>
-            <div class="buttons">
-                <button type="button" id="reset-settings">Reset to Defaults</button>
-                <button type="button" class="cancel primary">Close</button>
+            <div class="section">
+                <div class="section-head">
+                    <button type="button" id="settings-back" aria-label="Back"></button>
+                    <h3 id="section-title">General</h3>
+                </div>
+                <div class="panels">
+                    <div role="tabpanel" id="general-settings" aria-labelledby="general-tab">
+                        <section>
+                            <h4>Look</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span>Theme</span>
+                                    <select id="theme-select">
+                                        <option value="system" data-standard>Same as the device</option>
+                                        <option value="light" data-standard>Light</option>
+                                        <option value="dark" data-standard>Dark</option>
+                                    </select>
+                                </label>
+                                <div class="option">
+                                    <span>Colors</span>
+                                    <button type="button" id="theme-edit">Own theme…</button>
+                                </div>
+                                <label class="option">
+                                    <span>Icons</span>
+                                    <select id="icons-select">
+                                        <option value="color">Fluent Color</option>
+                                        <option value="line">Fluent Line</option>
+                                        <option value="tabler">Tabler</option>
+                                    </select>
+                                </label>
+                                <div class="option">
+                                    <span>Toolbar and status bar</span>
+                                    <button type="button" id="toolbar-edit">Customize…</button>
+                                </div>
+                            </div>
+                        </section>
+                        <section>
+                            <h4>Settings file</h4>
+                            <div class="card">
+                                <div class="option">
+                                    <span>Move to another device</span>
+                                    <span class="pair">
+                                        <button type="button" id="export-settings">Export</button>
+                                        <button type="button" id="import-settings">Import</button>
+                                    </span>
+                                    <small>Without notes and passwords.</small>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                    <div role="tabpanel" id="editor-settings" aria-labelledby="editor-tab">
+                        <section>
+                            <h4>Text</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span>Font</span>
+                                    <select id="editor-font"></select>
+                                </label>
+                                <label class="option">
+                                    <span>Font size</span>
+                                    <select id="editor-size"></select>
+                                </label>
+                                <label class="option">
+                                    <span>Tab width</span>
+                                    <select id="editor-tab-width"></select>
+                                </label>
+                                <label class="option">
+                                    <span>Left padding</span>
+                                    <select id="editor-padding"></select>
+                                </label>
+                            </div>
+                        </section>
+                        <section>
+                            <h4>Behavior</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="editor-wrap-name">Word wrap</span>
+                                    <input type="checkbox" id="editor-wrap" aria-labelledby="editor-wrap-name" aria-describedby="editor-wrap-info">
+                                    <small id="editor-wrap-info">Long lines continue on the next line.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="editor-links-name">Links in the note</span>
+                                    <select id="editor-links" aria-labelledby="editor-links-name" aria-describedby="editor-links-info"></select>
+                                    <small id="editor-links-info">How to open a web address in the text.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="editor-rtl-name">Right-to-left reading</span>
+                                    <input type="checkbox" id="editor-rtl" aria-labelledby="editor-rtl-name" aria-describedby="editor-rtl-info">
+                                    <small id="editor-rtl-info">For Arabic, Hebrew and other such languages.</small>
+                                </label>
+                            </div>
+                        </section>
+                    </div>
+                    <div role="tabpanel" id="security-settings" aria-labelledby="security-tab">
+                        <section>
+                            <h4>Locking</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="lock-idle-name">Auto lock</span>
+                                    <select id="lock-idle" aria-labelledby="lock-idle-name" aria-describedby="lock-idle-info"></select>
+                                    <small id="lock-idle-info">Locks the note if you don't type or click.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="lock-hidden-name">Lock when you leave</span>
+                                    <select id="lock-hidden" aria-labelledby="lock-hidden-name" aria-describedby="lock-hidden-info"></select>
+                                    <small id="lock-hidden-info">When the app is minimized, or another tab is open.</small>
+                                </label>
+                            </div>
+                        </section>
+                        <section>
+                            <h4>Privacy</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="hide-text-name">Hide the text when you leave</span>
+                                    <input type="checkbox" id="hide-text" aria-labelledby="hide-text-name" aria-describedby="hide-text-info">
+                                    <small id="hide-text-info">The list of open apps shows an empty page.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="clipboard-clear-name">Clear copied text</span>
+                                    <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
+                                    <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
+                                </label>
+                            </div>
+                        </section>
+                    </div>
+                    <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
+                        <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
+                        <section>
+                            <h4>After a restart</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="keep-changes-name">Restore unsaved changes</span>
+                                    <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
+                                    <small id="keep-changes-info">Keeps an encrypted copy until you save.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="keep-opened-name">Remember the opened note</span>
+                                    <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
+                                    <small id="keep-opened-info">Shown locked after a reload or an update. Its name is readable.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="open-last-name">Open the last note at startup</span>
+                                    <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
+                                    <small id="open-last-info">The app starts with it and asks for the password.</small>
+                                </label>
+                            </div>
+                        </section>
+                        <section>
+                            <h4>History</h4>
+                            <div class="card">
+                                <label class="option" id="recent-option" hidden>
+                                    <span id="recent-on-name">Recent files</span>
+                                    <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                                    <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
+                                </label>
+                                <label class="option" id="keep-key-file-option" hidden>
+                                    <span id="keep-key-file-name">Remember the last key file</span>
+                                    <input type="checkbox" id="keep-key-file" aria-labelledby="keep-key-file-name" aria-describedby="keep-key-file-info">
+                                    <small id="keep-key-file-info">Less secure: anyone who uses this browser can see which file it is.</small>
+                                </label>
+                            </div>
+                        </section>
+                    </div>
+                    <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
+                        <p id="version">Crypto Notepad Web {{version}} {{commit}}</p>
+                        <p class="links">
+                            <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
+                            <a id="documentation-link" href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                            <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
+                        </p>
+                        <section id="updates">
+                            <h4>Updates</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="check-updates-name">Check for new versions once a day</span>
+                                    <input type="checkbox" id="check-updates" aria-labelledby="check-updates-name" aria-describedby="check-updates-info">
+                                    <small id="check-updates-info">Only the version number is requested. Nothing about you is sent.</small>
+                                </label>
+                                <div class="option">
+                                    <span id="update-state" role="status"></span>
+                                    <button type="button" id="check-button">Check now</button>
+                                </div>
+                            </div>
+                        </section>
+                        <section>
+                            <h4>App</h4>
+                            <div class="card">
+                                <div class="option" id="install" hidden>
+                                    <span>Install the app</span>
+                                    <span id="install-buttons" hidden><button type="button" id="install-app-button">Install</button></span>
+                                    <small id="install-text" hidden></small>
+                                </div>
+                                <div class="option" id="single-file">
+                                    <span>One HTML file</span>
+                                    <a class="button" href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download</a>
+                                    <small>The whole app, works from the disk.</small>
+                                </div>
+                                <div class="option">
+                                    <span>Default settings</span>
+                                    <button type="button" id="reset-settings">Reset</button>
+                                    <small>Your notes and own themes are not touched.</small>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
             </div>
+            <button type="button" class="cancel" aria-label="Close" title="Close"></button>
         </form>
     </dialog>
 

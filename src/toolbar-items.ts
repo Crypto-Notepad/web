@@ -1,6 +1,7 @@
 import { get } from './dialogs.ts';
 import { arrangeToolbar, commandNames, getCommand, getStandardItems, isUsual } from './more-menu.ts';
 import { formatItems, type PanelItem, parseItems } from './panel-items.ts';
+import { openSettings } from './settings.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, remove, save } from './storage.ts';
 
@@ -160,7 +161,7 @@ export function startToolbarItems(): void {
         read();
     });
     get('.cancel', dialog).addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', () => get('#settings-button').click());
+    dialog.addEventListener('close', () => openSettings('general'));
     get('form', dialog).addEventListener('submit', (event) => event.preventDefault());
     registerSettings({ names: ['commands'], show: read });
     addEventListener('storage', (event) => {

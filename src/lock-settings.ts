@@ -1,4 +1,5 @@
 import { refreshAutoLock } from './auto-lock.ts';
+import { getDevice, isIos } from './device.ts';
 import { get } from './dialogs.ts';
 import { clipboardOptions, defaultSettings, hiddenOptions, idleOptions } from './security-settings.ts';
 import { registerSettings } from './settings-store.ts';
@@ -12,6 +13,8 @@ export function startLockSettings(): void {
         ['#clipboard-clear', 'clipboard-clear', clipboardOptions, defaultSettings.clipboard]
     ] as const;
     const hideText = get<HTMLInputElement>('#hide-text');
+    // iPhone makes the picture for the list of open apps before the page knows that it is hidden
+    hideText.closest<HTMLElement>('.option')!.hidden = isIos(getDevice());
     const show = () => {
         for (const [selector, name, options, fallback] of selects) {
             get<HTMLSelectElement>(selector).value = options.some(([value]) => value === load(name)) ? load(name)! : fallback;

@@ -237,7 +237,7 @@ export async function startOpened(newHost: OpenedHost): Promise<void> {
     const checkbox = get<HTMLInputElement>('#keep-opened');
     const lastCheckbox = get<HTMLInputElement>('#open-last');
     const showLast = () => {
-        lastCheckbox.disabled = !checkbox.checked;
+        lastCheckbox.disabled = checkbox.disabled;
         lastCheckbox.checked = checkbox.checked && isLastOpened();
     };
     isOn = load('keep-opened') !== 'no';
@@ -257,7 +257,13 @@ export async function startOpened(newHost: OpenedHost): Promise<void> {
         save('keep-opened', checkbox.checked ? 'yes' : 'no');
         show();
     });
-    lastCheckbox.addEventListener('change', () => save('open-last', lastCheckbox.checked ? 'yes' : 'no'));
+    lastCheckbox.addEventListener('change', () => {
+        save('open-last', lastCheckbox.checked ? 'yes' : 'no');
+        if (lastCheckbox.checked && !checkbox.checked) {
+            save('keep-opened', 'yes'); // there is nothing to open without it
+            show();
+        }
+    });
     // Other pages of the app follow the setting
     addEventListener('storage', (event) => {
         if ((event.key === 'crypto-notepad-keep-opened' || event.key === 'crypto-notepad-open-last') && isAvailable) {
