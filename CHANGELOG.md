@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* In a low window only the list of settings is scrolled, not the whole window
+
 ## 1.0.0 (2026-12-29)
 
 * The first stable version

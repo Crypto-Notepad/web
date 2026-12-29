@@ -684,9 +684,22 @@ fieldset:disabled button,
     overflow-wrap: anywhere;
 }
 
+/* Only the selected tab is scrolled, and only if it doesn't fit. The title, the tabs and the buttons stay in their places */
 #settings-dialog {
     width: min(520px, calc(100% - 24px));
+    overflow: hidden;
     font-size: 14px;
+}
+
+#settings-dialog[open],
+#settings-dialog form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#settings-dialog form > :not(.panels) {
+    flex: none;
 }
 
 #settings-dialog p {
@@ -701,6 +714,8 @@ fieldset:disabled button,
 
 .tabs button {
     flex: 1;
+    -webkit-user-select: none;
+    user-select: none;
     min-height: 40px;
     border: 0;
     border-bottom: 2px solid transparent;
@@ -717,11 +732,17 @@ fieldset:disabled button,
 /* All tabs are in the same place, so the window has the height of the highest one and doesn't jump */
 .panels {
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    margin: 0 -20px; /* the scroll bar is at the edge of the window */
 }
 
 .panels > div {
     grid-area: 1 / 1;
     min-width: 0;
+    padding: 0 20px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
     visibility: hidden;
 }
 
@@ -750,7 +771,6 @@ fieldset:disabled button,
     margin-bottom: 6px;
 }
 
-/* The Close button stays on the screen of a phone */
 #settings-dialog .group {
     margin-top: 14px;
     padding-top: 2px;
@@ -812,12 +832,27 @@ fieldset:disabled button,
 }
 
 #settings-dialog form > .buttons:last-child {
-    position: sticky;
-    bottom: -20px;
-    margin: 12px -20px -20px;
-    padding: 10px 20px;
+    margin: 0 -20px -10px;
+    padding: 10px 20px 0;
     border-top: 1px solid var(--divider);
-    background: var(--window);
+}
+
+@media (max-height: 420px) {
+    #settings-dialog {
+        padding: 10px 20px;
+    }
+
+    #settings-dialog h2 {
+        margin-bottom: 0;
+    }
+
+    .tabs {
+        margin-bottom: 6px;
+    }
+
+    #settings-dialog form > .buttons:last-child {
+        margin-bottom: 0;
+    }
 }
 
 .check {
