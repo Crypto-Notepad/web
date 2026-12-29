@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* In a low window only the settings are scrolled, the title, the tabs and the buttons stay in their places
+
 ## 1.0.0 (2026-12-29)
 
 * The first stable version

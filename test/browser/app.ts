@@ -2109,6 +2109,36 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('in a low window only the selected tab of the settings is scrolled, and only if it does not fit', async () => {
+            for (const viewport of [{ width: 900, height: 560 }, { width: 700, height: 440 }, { width: 640, height: 320 }]) {
+                const page = await openApp(server.url, { viewport });
+                await page.click('#settings-button');
+                for (const name of ['general', 'editor', 'security', 'files', 'about']) {
+                    await page.click(`#${name}-tab`);
+                    const state = await page.evaluate((name) => {
+                        const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
+                        const panel = document.querySelector<HTMLElement>(`#${name}-settings`)!;
+                        const getPlaces = () => ['h2', '.tabs', '.cancel'].map((selector) => Math.round(dialog.querySelector(selector)!.getBoundingClientRect().top));
+                        const places = getPlaces();
+                        const last = [...panel.querySelectorAll<HTMLElement>('select, input, button, a')].filter((element) => element.offsetParent).at(-1)!;
+                        const buttons = dialog.querySelector('.cancel')!.getBoundingClientRect();
+                        dialog.scrollTop = 1000;
+                        panel.scrollTop = 1000;
+                        return {
+                            window: dialog.scrollTop, moved: getPlaces().join() !== places.join(), fits: places[0]! >= 0 && buttons.bottom <= innerHeight, wide: panel.scrollWidth > panel.clientWidth,
+                            lastSeen: last.getBoundingClientRect().bottom <= buttons.top && last.getBoundingClientRect().top >= dialog.querySelector('.tabs')!.getBoundingClientRect().bottom, scrolled: panel.scrollTop > 0
+                        };
+                    }, name);
+                    const { scrolled, ...rest } = state;
+                    assert.deepEqual(rest, { window: 0, moved: false, fits: true, wide: false, lastSeen: true }, `${name} ${viewport.height}`);
+                    if (viewport.height === 560 && name === 'security') {
+                        assert.equal(scrolled, false, 'everything fits');
+                    }
+                }
+                await close(page);
+            }
+        });
+
         test('the settings are in tabs that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
