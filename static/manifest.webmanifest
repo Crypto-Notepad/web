@@ -2,7 +2,7 @@
     "id": "./",
     "name": "Crypto Notepad",
     "short_name": "Crypto Notepad",
-    "description": "Opens and saves encrypted Crypto Notepad files",
+    "description": "Simple notepad that keeps your notes encrypted. They never leave your device.",
     "lang": "en",
     "start_url": "./",
     "scope": "./",

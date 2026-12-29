@@ -7,7 +7,7 @@
 [![license](https://badgen.net/badge/license/MIT/6DAAAE)](https://github.com/Crypto-Notepad/web/blob/main/LICENSE)
 [![documentation](https://badgen.net/badge/documentation/wiki/F09C29)](https://github.com/Crypto-Notepad/web/wiki/Documentation)
 
-[Crypto Notepad](https://github.com/Crypto-Notepad/Crypto-Notepad) in your browser, on any device. It opens and saves the same encrypted `.cnp` files as the Windows app.
+A simple notepad that keeps your notes encrypted. It works in the browser on any device, also offline, and your notes never leave it. The files are the same as in the [app for Windows](https://github.com/Crypto-Notepad/Crypto-Notepad).
 
 ### [Open the app](https://crypto-notepad.github.io/web/)
 
