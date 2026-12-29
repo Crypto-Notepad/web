@@ -16,6 +16,7 @@ import type { KeyFile } from './key-file.ts';
 import { startHotkeys } from './hotkeys.ts';
 import { insertText, startHistory } from './history.ts';
 import { startIconSets } from './icon-sets.ts';
+import { loadKept, startKeepSetting } from './keep-setting.ts';
 import { startLockSettings } from './lock-settings.ts';
 import { claimOpened, forgetOpened, getKeptPosition, getOpenedId, deleteOldOpened, type OpenedRecord, type Position, releaseOpened, startOpened, syncOpened, takeOpened } from './opened-note.ts';
 import { removeRecent, startRecent, syncRecent } from './recent.ts';
@@ -892,11 +893,12 @@ function start(): void {
     update();
     const isWithFile = isFileLaunch(location.href);
     const isShortcut = isWithFile || getAction(location.href) !== null; // the user wants another note
+    const kept = loadKept();
     const opened = startOpened({
         getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle, modified: note.modified },
         getPosition: () => locked ? locked.position : getPosition()
-    });
-    void startDrafts({
+    }, kept.opened);
+    const drafts = startDrafts({
         isChanged,
         getText: () => locked ? null : editor.value,
         getName: () => note.name,
@@ -905,7 +907,9 @@ function start(): void {
         getId: getOpenedId,
         report: setState,
         saveNote: () => void runCommand('Unable to save the file:', () => save(false))
-    }).then(() => opened).then(() => isShortcut ? undefined : showOpened())
+    }, kept.drafts);
+    void startKeepSetting(opened, drafts);
+    void drafts.then(() => opened).then(() => isShortcut ? undefined : showOpened())
         .then(async () => deleteOldOpened((await listDrafts().catch(() => [])).map(({ id }) => id)))
         .then(() => offerRestore(restoreNote));
     startInstall();

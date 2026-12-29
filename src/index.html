@@ -75,22 +75,22 @@
     </main>
 
     <div id="find-panel" role="search" aria-label="Find and replace" hidden>
-        <div class="find-row">
-            <button type="button" id="replace-toggle" class="find-toggle" title="Replace (Ctrl+H)" aria-label="Replace" aria-expanded="false">▸</button>
-            <input type="text" id="find-input" placeholder="Find" aria-label="Find" enterkeyhint="search" {{private}}>
-            <button type="button" id="find-previous" title="Find previous (Shift+F3)" aria-label="Find previous">Prev</button>
-            <button type="button" id="find-next" title="Find next (F3)" aria-label="Find next">Next</button>
-            <button type="button" id="find-close" title="Close (Esc)" aria-label="Close">✕</button>
-        </div>
-        <div class="find-row" id="replace-row" hidden>
-            <input type="text" id="replace-input" placeholder="Replace with" aria-label="Replace with" enterkeyhint="done" {{private}}>
-            <button type="button" id="replace-button">Replace</button>
-            <button type="button" id="replace-all-button">Replace All</button>
-        </div>
-        <div class="find-row find-options">
-            <label class="check"><input type="checkbox" id="find-case"><span>Case sensitive</span></label>
-            <label class="check"><input type="checkbox" id="find-word"><span>Whole word</span></label>
+        <input type="text" id="find-input" placeholder="Find" aria-label="Find" enterkeyhint="search" {{private}}>
+        <button type="button" id="find-previous" class="find-arrow" title="Find previous (Shift+F3)" aria-label="Find previous"></button>
+        <button type="button" id="find-next" class="find-arrow" title="Find next (F3)" aria-label="Find next"></button>
+        <button type="button" id="find-close" title="Close (Esc)" aria-label="Close">✕</button>
+        <div class="find-options">
+            <button type="button" id="replace-toggle" title="Replace (Ctrl+H)" aria-label="Replace" aria-expanded="false"><span>Replace</span></button>
+            <label class="find-option" id="find-case-option" title="Case sensitive"><input type="checkbox" id="find-case" aria-label="Case sensitive"><span>Aa</span></label>
+            <label class="find-option" id="find-word-option" title="Whole word"><input type="checkbox" id="find-word" aria-label="Whole word"><span class="whole-word">ab</span></label>
             <span id="find-status" role="status"></span>
+        </div>
+        <div id="replace-row" hidden>
+            <input type="text" id="replace-input" placeholder="Replace with" aria-label="Replace with" enterkeyhint="done" {{private}}>
+            <span class="replace-buttons">
+                <button type="button" id="replace-button">Replace</button>
+                <button type="button" id="replace-all-button" aria-label="Replace all">All</button>
+            </span>
         </div>
     </div>
 
@@ -280,9 +280,10 @@
                 <h2 tabindex="-1" autofocus id="settings-title">Settings</h2>
                 <div class="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="settings-title">
                     <button type="button" role="tab" id="general-tab" aria-label="General" aria-controls="general-settings" aria-selected="true">{{General}}<span>General<small>Theme, icons, toolbar</small></span></button>
-                    <button type="button" role="tab" id="editor-tab" aria-label="Editor" aria-controls="editor-settings" aria-selected="false" tabindex="-1">{{Editor}}<span>Editor<small>Font, size, links</small></span></button>
+                    <button type="button" role="tab" id="editor-tab" aria-label="Editor" aria-controls="editor-settings" aria-selected="false" tabindex="-1">{{Editor}}<span>Editor<small>Font, links, lines</small></span></button>
                     <button type="button" role="tab" id="security-tab" aria-label="Security" aria-controls="security-settings" aria-selected="false" tabindex="-1">{{Security}}<span>Security<small>Locking, clipboard</small></span></button>
-                    <button type="button" role="tab" id="files-tab" aria-label="Files" aria-controls="files-settings" aria-selected="false" tabindex="-1">{{Open}}<span>Files<small>Unsaved changes, recent files</small></span></button>
+                    <button type="button" role="tab" id="files-tab" aria-label="Files" aria-controls="files-settings" aria-selected="false" tabindex="-1">{{Open}}<span>Files<small>Keeping and opening the note</small></span></button>
+                    <button type="button" role="tab" id="all-tab" aria-label="Export and reset" aria-controls="all-settings" aria-selected="false" tabindex="-1">{{Undo}}<span>Export and reset<small>For all settings</small></span></button>
                     <button type="button" role="tab" id="about-tab" aria-label="About" aria-controls="about-settings" aria-selected="false" tabindex="-1">{{About}}<span>About<small>Version, updates, installing</small></span></button>
                 </div>
             </div>
@@ -306,7 +307,7 @@
                                 </label>
                                 <div class="option">
                                     <span>Colors</span>
-                                    <button type="button" id="theme-edit">Own theme…</button>
+                                    <button type="button" id="theme-edit" aria-label="Customize the colors">Customize…</button>
                                 </div>
                                 <label class="option">
                                     <span>Icons</span>
@@ -318,20 +319,7 @@
                                 </label>
                                 <div class="option">
                                     <span>Toolbar and status bar</span>
-                                    <button type="button" id="toolbar-edit">Customize…</button>
-                                </div>
-                            </div>
-                        </section>
-                        <section>
-                            <h4>Settings file</h4>
-                            <div class="card">
-                                <div class="option">
-                                    <span>Move to another device</span>
-                                    <span class="pair">
-                                        <button type="button" id="export-settings">Export</button>
-                                        <button type="button" id="import-settings">Import</button>
-                                    </span>
-                                    <small>Without notes and passwords.</small>
+                                    <button type="button" id="toolbar-edit" aria-label="Customize the toolbar and the status bar">Customize…</button>
                                 </div>
                             </div>
                         </section>
@@ -349,17 +337,14 @@
                                     <select id="editor-size"></select>
                                 </label>
                                 <label class="option">
-                                    <span>Tab width</span>
-                                    <select id="editor-tab-width"></select>
-                                </label>
-                                <label class="option">
-                                    <span>Left padding</span>
-                                    <select id="editor-padding"></select>
+                                    <span id="editor-links-name">Links in the note</span>
+                                    <select id="editor-links" aria-labelledby="editor-links-name" aria-describedby="editor-links-info"></select>
+                                    <small id="editor-links-info">How to open a web address in the text.</small>
                                 </label>
                             </div>
                         </section>
                         <section>
-                            <h4>Behavior</h4>
+                            <h4>Lines</h4>
                             <div class="card">
                                 <label class="option">
                                     <span id="editor-wrap-name">Word wrap</span>
@@ -367,9 +352,12 @@
                                     <small id="editor-wrap-info">Long lines continue on the next line.</small>
                                 </label>
                                 <label class="option">
-                                    <span id="editor-links-name">Links in the note</span>
-                                    <select id="editor-links" aria-labelledby="editor-links-name" aria-describedby="editor-links-info"></select>
-                                    <small id="editor-links-info">How to open a web address in the text.</small>
+                                    <span>Tab width</span>
+                                    <select id="editor-tab-width"></select>
+                                </label>
+                                <label class="option">
+                                    <span>Left padding</span>
+                                    <select id="editor-padding"></select>
                                 </label>
                                 <label class="option">
                                     <span id="editor-rtl-name">Right-to-left reading</span>
@@ -399,47 +387,9 @@
                             <h4>Privacy</h4>
                             <div class="card">
                                 <label class="option">
-                                    <span id="hide-text-name">Hide the text when you leave</span>
-                                    <input type="checkbox" id="hide-text" aria-labelledby="hide-text-name" aria-describedby="hide-text-info">
-                                    <small id="hide-text-info">The list of open apps shows an empty page.</small>
-                                </label>
-                                <label class="option">
                                     <span id="clipboard-clear-name">Clear copied text</span>
                                     <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
                                     <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
-                                </label>
-                            </div>
-                        </section>
-                    </div>
-                    <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
-                        <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
-                        <section>
-                            <h4>After a restart</h4>
-                            <div class="card">
-                                <label class="option">
-                                    <span id="keep-changes-name">Restore unsaved changes</span>
-                                    <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
-                                    <small id="keep-changes-info">Keeps an encrypted copy until you save.</small>
-                                </label>
-                                <label class="option">
-                                    <span id="keep-opened-name">Remember the opened note</span>
-                                    <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
-                                    <small id="keep-opened-info">Shown locked after a reload or an update. Its name is readable.</small>
-                                </label>
-                                <label class="option">
-                                    <span id="open-last-name">Open the last note at startup</span>
-                                    <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
-                                    <small id="open-last-info">The app starts with it and asks for the password.</small>
-                                </label>
-                            </div>
-                        </section>
-                        <section>
-                            <h4>History</h4>
-                            <div class="card">
-                                <label class="option" id="recent-option" hidden>
-                                    <span id="recent-on-name">Recent files</span>
-                                    <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
-                                    <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
                                 </label>
                                 <label class="option" id="keep-key-file-option" hidden>
                                     <span id="keep-key-file-name">Remember the last key file</span>
@@ -449,13 +399,59 @@
                             </div>
                         </section>
                     </div>
+                    <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
+                        <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
+                        <section>
+                            <h4>Notes</h4>
+                            <div class="card">
+                                <label class="option">
+                                    <span id="keep-note-name">Keep the note on this device</span>
+                                    <input type="checkbox" id="keep-note" aria-labelledby="keep-note-name" aria-describedby="keep-note-info">
+                                    <small id="keep-note-info">Unsaved changes are not lost if the app is closed. The text is encrypted, the file name is not.</small>
+                                </label>
+                                <label class="option">
+                                    <span id="open-last-name">Open the last note at startup</span>
+                                    <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
+                                    <small id="open-last-info">The app starts with it and asks for the password.</small>
+                                </label>
+                                <label class="option" id="recent-option" hidden>
+                                    <span id="recent-on-name">Recent files</span>
+                                    <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                                    <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
+                                </label>
+                            </div>
+                        </section>
+                    </div>
+                    <div role="tabpanel" id="all-settings" aria-labelledby="all-tab">
+                        <section>
+                            <h4>All sections at once</h4>
+                            <div class="card">
+                                <div class="option">
+                                    <span>Move all settings to another device</span>
+                                    <span class="pair">
+                                        <button type="button" id="export-settings">Export</button>
+                                        <button type="button" id="import-settings">Import</button>
+                                    </span>
+                                    <small>Without notes and passwords.</small>
+                                </div>
+                                <div class="option">
+                                    <span>Reset all settings</span>
+                                    <button type="button" id="reset-settings">Reset</button>
+                                    <small>Your notes and own themes are not touched.</small>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
                     <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
-                        <p id="version">Crypto Notepad Web {{version}} {{commit}}</p>
-                        <p class="links">
-                            <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
-                            <a id="documentation-link" href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
-                            <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
-                        </p>
+                        <div class="about">
+                            <img src="{{icon}}" alt="" width="64" height="64">
+                            <p id="version"><strong>Crypto Notepad Web</strong> {{version}} {{commit}}</p>
+                            <p class="links">
+                                <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
+                                <a id="documentation-link" href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                                <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
+                            </p>
+                        </div>
                         <section id="updates">
                             <h4>Updates</h4>
                             <div class="card">
@@ -471,7 +467,7 @@
                             </div>
                         </section>
                         <section>
-                            <h4>App</h4>
+                            <h4>Get the app</h4>
                             <div class="card">
                                 <div class="option" id="install" hidden>
                                     <span>Install the app</span>
@@ -482,11 +478,6 @@
                                     <span>One HTML file</span>
                                     <a class="button" href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download</a>
                                     <small>The whole app, works from the disk.</small>
-                                </div>
-                                <div class="option">
-                                    <span>Default settings</span>
-                                    <button type="button" id="reset-settings">Reset</button>
-                                    <small>Your notes and own themes are not touched.</small>
                                 </div>
                             </div>
                         </section>
