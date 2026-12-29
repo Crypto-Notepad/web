@@ -41,13 +41,13 @@ export function startAutoLock(host: AutoLockHost): void {
     let interval = 0;
     let stuckTimer = 0;
 
-    /** The page is empty if the note is being locked, or if it is in the background and this is asked, or a lock can be due when it returns */
+    /** The page is empty if the note is being locked, or if it is in the background: the list of open apps must not show the text. On an iPhone it is too late for the list */
     function showCover(): void {
         clearTimeout(stuckTimer);
         if (working && !isStuck && !document.hidden) {
             stuckTimer = window.setTimeout(() => { isStuck = true; showCover(); }, stuckTime);
         }
-        const mode = working && !isStuck ? 'locking' : document.hidden && (settings.hideText || settings.hiddenSeconds !== null) ? 'hidden' : null;
+        const mode = working && !isStuck ? 'locking' : document.hidden ? 'hidden' : null;
         if (mode) {
             root.dataset.concealed = mode;
         } else {

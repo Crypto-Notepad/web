@@ -6,7 +6,9 @@
 * On a phone a swipe to the right goes back in the settings
 * The status bar starts with Ready, then the name of the file
 * Open the last note at startup can always be turned on
-* Hide the text when you leave is not shown on an iPhone, where it can't work
+* Keep the note on this device: one setting instead of two similar ones
+* The text is always hidden while the app is in the background, there is no setting for it
+* Export, import and reset have their own section, because they are for all settings
 * In a low window only the list of settings is scrolled, not the whole window
 
 ## 1.0.0 (2026-12-29)

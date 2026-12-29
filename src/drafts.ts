@@ -4,8 +4,7 @@ import { ask, get } from './dialogs.ts';
 import { type DraftRecord, listDrafts, putDraft, removeDraft } from './draft-store.ts';
 import type { KeyFile } from './key-file.ts';
 import { checkLocks, holdRecord } from './record-lock.ts';
-import { onResetSettings } from './settings-store.ts';
-import { load, remove, save } from './storage.ts';
+import { load, save } from './storage.ts';
 
 /**
  * Keeps an encrypted copy of the text of a note with a password while it has changes that are not saved, so a phone that closes the page
@@ -279,7 +278,8 @@ export function syncDrafts(): void {
     timer = window.setTimeout(() => void enqueue(write), Math.min(delay, Math.max(0, firstChange + longestWait - now)));
 }
 
-function setOn(value: boolean): void {
+/** See keep-setting.ts */
+export function setDraftsOn(value: boolean): void {
     isOn = value;
     if (value) {
         syncDrafts();
@@ -289,8 +289,8 @@ function setOn(value: boolean): void {
     }
 }
 
-/** Turns it off: the copy of this page is deleted, and so are the ones of closed pages, after a question */
-async function confirmTurningOff(): Promise<boolean> {
+/** The copies of closed pages are deleted after a question. The one of this page is deleted when it is turned off */
+export async function confirmTurningOff(): Promise<boolean> {
     const orphans = await findOrphans().catch(() => []);
     if (orphans.length > 0) {
         if (await ask('Delete the saved copies of unsaved text?', 'Cancel', 'Delete') !== 1) {
@@ -301,48 +301,22 @@ async function confirmTurningOff(): Promise<boolean> {
     return true;
 }
 
-/** Works only if the browser has a storage and can tell which copies are in use. Otherwise the setting is disabled and nothing is stored */
-export async function startDrafts(newHost: DraftsHost): Promise<boolean> {
+/** Works only if the browser has a storage and can tell which copies are in use. Otherwise the answer is false, and nothing is stored */
+export async function startDrafts(newHost: DraftsHost, value: boolean): Promise<boolean> {
     host = newHost;
-    const checkbox = get<HTMLInputElement>('#keep-changes');
-    isOn = load('keep-changes') !== 'no';
-    checkbox.checked = isOn;
+    isOn = value;
     get('#password-bar-save').addEventListener('click', () => {
         showPasswordBar(false);
         host.saveNote();
     });
     get('#close-password-bar').addEventListener('click', () => showPasswordBar(false));
-    // It is not in the file with settings, because turning it off deletes unsaved text
-    onResetSettings(() => {
-        remove('keep-changes'); // it never deletes a copy: the standard value is "on"
-        checkbox.checked = true;
-        setOn(true);
-    });
     try {
         await checkLocks();
         await listDrafts();
         isAvailable = true;
     } catch {
-        checkbox.disabled = true;
-        checkbox.checked = false;
-        get('#keep-unavailable').hidden = false;
         return false;
     }
-    checkbox.addEventListener('change', async () => {
-        if (!checkbox.checked && !await confirmTurningOff()) {
-            checkbox.checked = true;
-            return;
-        }
-        save('keep-changes', checkbox.checked ? 'yes' : 'no');
-        setOn(checkbox.checked);
-    });
-    // Other pages of the app follow the setting
-    addEventListener('storage', (event) => {
-        if (event.key === 'crypto-notepad-keep-changes') {
-            checkbox.checked = load('keep-changes') !== 'no';
-            setOn(checkbox.checked);
-        }
-    });
     addEventListener('pagehide', () => void flushDraft());
     document.addEventListener('freeze', () => void flushDraft());
     document.addEventListener('visibilitychange', () => document.hidden && void flushDraft());

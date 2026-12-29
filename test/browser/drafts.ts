@@ -161,7 +161,7 @@ export function testDrafts(engine: BrowserType): void {
         test('keeps an encrypted copy of the changes, and nothing readable', async () => {
             const page = await openApp();
             await openNote(page, 'saved text', null, 'My private name.cnp');
-            assert.equal(await page.isChecked('#keep-changes'), true, 'on by default');
+            assert.equal(await page.isChecked('#keep-note'), true, 'on by default');
             assert.deepEqual(await getRecords(page), []);
             await page.fill('#editor', secret);
             await pause(page);
@@ -363,9 +363,9 @@ export function testDrafts(engine: BrowserType): void {
             const second = await newPage(context);
             await second.click('#settings-button');
             await openSection(second, 'files');
-            await second.uncheck('#keep-changes');
+            await second.uncheck('#keep-note');
             await waitForNoCopy(second);
-            await first.waitForFunction(() => !document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
+            await first.waitForFunction(() => !document.querySelector<HTMLInputElement>('#keep-note')!.checked);
             assert.equal(await second.isVisible('#message-dialog[open]'), false, 'there is no old copy to ask about');
             await first.fill('#editor', `${secret} more`);
             await pause(first);
@@ -482,13 +482,13 @@ export function testDrafts(engine: BrowserType): void {
             await pause(page);
             await waitForCopy(page, secret);
             await page.click('#settings-button');
-            await openSection(page, 'about');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForTimeout(300);
             assert.equal((await getRecords(page)).length, 1, 'the reset keeps the copy');
             await openSection(page, 'files');
-            await page.uncheck('#keep-changes');
+            await page.uncheck('#keep-note');
             await waitForNoCopy(page);
             await page.click('#settings-dialog .cancel');
             await page.fill('#editor', `${secret} off`);
@@ -498,9 +498,9 @@ export function testDrafts(engine: BrowserType): void {
             assert.equal(await page.isVisible('#password-bar'), false);
             await page.reload();
             await page.click('#settings-button');
-            assert.equal(await page.isChecked('#keep-changes'), false, 'remembered');
+            assert.equal(await page.isChecked('#keep-note'), false, 'remembered');
             await openSection(page, 'files');
-            await page.check('#keep-changes');
+            await page.check('#keep-note');
             await page.click('#settings-dialog .cancel');
             await openNote(page);
             await page.fill('#editor', `${secret} on`);
@@ -509,11 +509,11 @@ export function testDrafts(engine: BrowserType): void {
             // The standard value is on
             await page.click('#settings-button');
             await openSection(page, 'files');
-            await page.uncheck('#keep-changes');
-            await openSection(page, 'about');
+            await page.uncheck('#keep-note');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
-            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-note')!.checked);
             await close(page);
         });
 
@@ -530,13 +530,13 @@ export function testDrafts(engine: BrowserType): void {
             await next.click('#restore-dialog .cancel');
             await next.click('#settings-button');
             await openSection(next, 'files');
-            await next.uncheck('#keep-changes');
+            await next.uncheck('#keep-note');
             await next.waitForSelector('#message-dialog[open]');
             assert.equal(await next.textContent('#message-text'), 'Delete the saved copies of unsaved text?');
             await next.click('#message-dialog button:not(.primary)');
-            await next.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-changes')!.checked);
+            await next.waitForFunction(() => document.querySelector<HTMLInputElement>('#keep-note')!.checked);
             assert.equal((await getRecords(next)).length, 1);
-            await next.uncheck('#keep-changes');
+            await next.uncheck('#keep-note');
             await next.click('#message-dialog .primary');
             await waitForNoCopy(next);
             await close(next);
@@ -550,7 +550,7 @@ export function testDrafts(engine: BrowserType): void {
             for (const script of noStorage) {
                 const page = await openApp(script);
                 await page.waitForFunction(() => !document.querySelector<HTMLElement>('#keep-unavailable')!.hidden);
-                assert.equal(await page.isDisabled('#keep-changes'), true);
+                assert.equal(await page.isDisabled('#keep-note'), true);
                 await openNote(page);
                 await page.fill('#editor', secret);
                 await pause(page);

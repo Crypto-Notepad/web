@@ -2,7 +2,7 @@ import { get } from './dialogs.ts';
 import { onSwipeRight } from './swipe.ts';
 import { phone, updateTopBar } from './top-bar.ts';
 
-const names = ['general', 'editor', 'security', 'files', 'about'] as const;
+const names = ['general', 'editor', 'security', 'files', 'all', 'about'] as const;
 type SettingsTab = (typeof names)[number];
 
 const getDialog = () => get<HTMLDialogElement>('#settings-dialog');

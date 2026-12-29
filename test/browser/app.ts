@@ -702,7 +702,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.deepEqual(await getColors(), own, 'remembered');
             // The reset returns to the standard theme, and doesn't delete the themes
             await page.click('#settings-button');
-            await openSection(page, 'about');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => !document.documentElement.hasAttribute('data-custom-theme'));
@@ -741,7 +741,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.reload();
             assert.deepEqual(await getIcons(), seen[2]);
             await page.click('#settings-button');
-            await openSection(page, 'about');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.documentElement.dataset.icons === 'color');
@@ -765,10 +765,10 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await openSection(page, 'security');
             await page.selectOption('#lock-idle', '15');
             await openSection(page, 'files');
-            await page.uncheck('#keep-changes');
+            await page.uncheck('#keep-note');
             await openSection(page, 'about');
             await page.check('#check-updates');
-            await openSection(page, 'general');
+            await openSection(page, 'all');
             const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-settings')]);
             assert.equal(file.suggestedFilename(), 'Crypto Notepad settings.json');
             const content = readFileSync(await file.path(), 'utf8');
@@ -780,7 +780,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await other.click('#settings-button');
             await openSection(other, 'security');
             await other.selectOption('#lock-hidden', '60');
-            await openSection(other, 'general');
+            await openSection(other, 'all');
             const importFile = async (content: string) => {
                 await select(other, '#import-settings', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(content) });
                 await other.waitForSelector('#message-dialog[open]');
@@ -796,16 +796,16 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
             const getState = (target: Page) => target.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#settings-dialog select')].map((element) => element.value).join());
             const state = await getState(other);
-            assert.equal(state, 'My theme,tabler,system,24,8,12,key,15,off,0');
+            assert.equal(state, 'My theme,tabler,system,24,key,8,12,15,off,0');
             assert.equal(await other.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor), 'rgb(1, 2, 3)');
-            assert.equal(await other.isChecked('#keep-changes'), true);
+            assert.equal(await other.isChecked('#keep-note'), true);
             assert.equal(await other.isChecked('#check-updates'), false);
             assert.equal(await getText(other), text);
             // Wrong values are the same as a damaged storage: the standard ones are used
             await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
-            assert.equal(await getState(other), 'system,color,system,16,8,12,key,0,off,0');
+            assert.equal(await getState(other), 'system,color,system,16,key,8,12,0,off,0');
             assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
             await close(other);
             await close(page);
@@ -1048,9 +1048,6 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 await openSection(page, 'general');
                 await page.selectOption('#theme-select', 'light');
                 assert.equal(await page.getAttribute('meta[name=theme-color]', 'content'), '#f0f0f0');
-                await openSection(page, 'security');
-                assert.equal(await page.isVisible('#hide-text'), !isPhone, 'it does not work on an iPhone');
-                await openSection(page, 'general');
                 await page.selectOption('#theme-select', 'system');
                 await page.click('#settings-dialog .cancel');
                 await page.waitForFunction(() => document.querySelector('meta[name=theme-color]')!.getAttribute('content') === '#2d2d2d');
@@ -1556,7 +1553,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const values = () => Promise.all([page.inputValue('#editor-font'), page.inputValue('#editor-size'), page.isChecked('#editor-wrap'), page.isChecked('#editor-rtl')]);
             await page.click('#settings-button');
             assert.deepEqual(await values(), ['mono', '24', false, true]);
-            await openSection(page, 'about');
+            await openSection(page, 'all');
             await page.click('#reset-settings');
             assert.equal(await page.textContent('#message-text'), 'Reset all settings?');
             await page.click('#message-dialog button:not(.primary)'); // Cancel
@@ -2129,7 +2126,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             for (const viewport of [{ width: 900, height: 560 }, { width: 700, height: 440 }, { width: 667, height: 320 }, { width: 360, height: 400 }]) {
                 const page = await openApp(server.url, { viewport });
                 await page.click('#settings-button');
-                for (const name of ['general', 'editor', 'security', 'files', 'about'] as const) {
+                for (const name of ['general', 'editor', 'security', 'files', 'all', 'about'] as const) {
                     await openSection(page, name);
                     const { scrolled, ...rest } = await page.evaluate((name) => {
                         const dialog = document.querySelector<HTMLElement>('#settings-dialog')!;
@@ -2215,18 +2212,19 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         test('the settings are in sections that fit the screen of a small phone', async () => {
             const commit = /<p id="version">Crypto Notepad Web [\w.-]+ \(<a [^>]+>([0-9a-f]{7})<\/a>(, changed)?\)<\/p>/.exec(readFileSync(new URL('index.html', dist), 'utf8'))![1]!;
             const tabs = {
-                general: ['Look', 'Theme', 'Colors', 'Own theme…', 'Icons', 'Toolbar and status bar', 'Customize…', 'Settings file', 'Move to another device', 'Export', 'Import', 'Without notes and passwords.'],
-                editor: ['Text', 'Font', 'Font size', 'Tab width', 'Left padding', 'Behavior', 'Word wrap', 'Long lines continue on the next line.', 'Links in the note', 'How to open a web address in the text.', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
+                general: ['Look', 'Theme', 'Colors', 'Customize…', 'Icons', 'Toolbar and status bar', 'Customize…'],
+                editor: ['Text', 'Font', 'Font size', 'Links in the note', 'How to open a web address in the text.', 'Lines', 'Word wrap', 'Long lines continue on the next line.', 'Tab width', 'Left padding', 'Right-to-left reading', 'For Arabic, Hebrew and other such languages.'],
                 security: [
                     'Locking', 'Auto lock', 'Locks the note if you don\'t type or click.', 'Lock when you leave', 'When the app is minimized, or another tab is open.',
-                    'Privacy', 'Hide the text when you leave', 'The list of open apps shows an empty page.', 'Clear copied text', 'Empties the clipboard, only while the app is open.'
+                    'Privacy', 'Clear copied text', 'Empties the clipboard, only while the app is open.'
                 ],
                 files: [
-                    'After a restart', 'Restore unsaved changes', 'Keeps an encrypted copy until you save.', 'Remember the opened note', 'Shown locked after a reload or an update. Its name is readable.', 'Open the last note at startup', 'The app starts with it and asks for the password.'
+                    'Notes', 'Keep the note on this device', 'Unsaved changes are not lost if the app is closed. The text is encrypted, the file name is not.', 'Open the last note at startup', 'The app starts with it and asks for the password.'
                 ],
+                all: ['All sections at once', 'Move all settings to another device', 'Export', 'Import', 'Without notes and passwords.', 'Reset all settings', 'Reset', 'Your notes and own themes are not touched.'],
                 about: [
                     commit, 'Website', 'Documentation', 'GitHub', 'Updates', 'Check for new versions once a day', 'Only the version number is requested. Nothing about you is sent.', 'Check now',
-                    'App', 'One HTML file', 'Download', 'The whole app, works from the disk.', 'Default settings', 'Reset', 'Your notes and own themes are not touched.'
+                    'Get the app', 'One HTML file', 'Download', 'The whole app, works from the disk.'
                 ]
             };
             for (const viewport of [{ width: 360, height: 640 }, { width: 700, height: 700 }, { width: 1100, height: 700 }]) {
