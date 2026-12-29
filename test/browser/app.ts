@@ -1624,6 +1624,23 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('no section of the settings is scrolled on a computer', async () => {
+            const page = await openApp(server.url, { viewport: { width: 900, height: 600 } });
+            await page.click('#settings-button');
+            await openSection(page, 'editor');
+            await page.selectOption('#editor-font', 'own');
+            await page.fill('#editor-own-font', 'No Such Font');
+            await page.keyboard.press('Tab');
+            // Everything that some browsers don't have, and the longest result of the check
+            await page.evaluate(() => {
+                document.querySelectorAll<HTMLElement>('#install, #install-buttons, #recent-option, #keep-key-file-option, #keep-unavailable').forEach((element) => { element.hidden = false; });
+                document.querySelector('#update-state')!.textContent = 'This is the latest version.';
+            });
+            const scrolled = await page.evaluate(() => [...document.querySelectorAll('.panels > div')].filter((panel) => panel.scrollHeight > panel.clientHeight).map((panel) => `${panel.id} ${panel.scrollHeight - panel.clientHeight}`));
+            assert.deepEqual(scrolled, []);
+            await close(page);
+        });
+
         test('uses an installed font by its name, and says if there is none', async () => {
             const page = await openApp();
             await page.click('#settings-button');
