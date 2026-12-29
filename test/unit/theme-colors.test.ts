@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { dark, formatThemes, getContrast, getFreeName, getNameError, getStyles, isDark, light, parseColor, parseThemes } from '../../src/theme-colors.ts';
+import { dark, extraThemes, formatThemes, getContrast, getFreeName, getNameError, getStyles, isDark, light, parseColor, parseThemes } from '../../src/theme-colors.ts';
 
 const codes = 'FFFFFF,000000,FFFFFF,F0F0F0,FFFFFF,000000,F0F0F0,000000,F0F0F0,000000,F0F0F0,0000FF';
 
@@ -54,6 +54,21 @@ test('the standard themes are the same as in the styles of the page', () => {
         }
         for (const name of ['--soft', '--line', '--divider', '--button-hover']) {
             assert.ok(getContrast(page[name]!, get(name)) < 1.35, `${name}: ${page[name]} is far from ${get(name)}`);
+        }
+    }
+});
+
+test('the text and the marks of the additional themes are easy to read', () => {
+    assert.deepEqual([...extraThemes.keys()], ['standard-paper', 'standard-midnight', 'standard-black']);
+    for (const [name, { colors }] of extraThemes) {
+        for (const [part, style] of getStyles(colors)) {
+            const back = style['--panel'];
+            if (back) {
+                assert.ok(getContrast(style['--text']!, back) >= 7, `${name} ${part} text`);
+                assert.ok(getContrast(style['--soft']!, back) >= 4.5, `${name} ${part} soft`);
+                assert.ok(getContrast(style['--error']!, back) >= 4.5, `${name} ${part} error`);
+                assert.ok(getContrast(style['--accent']!, back) >= 4.4, `${name} ${part} accent ${getContrast(style['--accent']!, back)}`);
+            }
         }
     }
 });

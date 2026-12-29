@@ -688,7 +688,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await page.isDisabled('#theme-new'), true);
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]'); // back in the settings
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
             // With three themes the standard ones can only be selected
             await page.selectOption('#theme-select', 'light');
             assert.equal(await page.evaluate(() => document.documentElement.getAttribute('style')?.includes('--panel') ?? false), false);
@@ -715,12 +715,47 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#theme-name')!.value === 'Dark');
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]');
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Dark', '<b>Ніч</b> / 1:2', 'My theme']);
+            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme']);
             assert.deepEqual(await getColors(), standard);
             // Damaged settings do no harm
             await page.evaluate(() => { localStorage.setItem('crypto-notepad-themes', 'x:1/%E0:2'); localStorage.setItem('crypto-notepad-theme', 'x'); });
             await page.reload();
             assert.deepEqual(await getColors(), standard);
+            await close(page);
+        });
+
+        test('the additional themes are remembered, are not mixed with the themes of the user, and can be copied', async () => {
+            const page = await openApp();
+            const getBack = () => page.evaluate(() => getComputedStyle(document.querySelector('main')!).backgroundColor);
+            const codes = 'FFFFFF,000000,FFFFFF,F0F0F0,ABCDEF,000000,F0F0F0,000000,F0F0F0,000000,F0F0F0,000000';
+            await page.evaluate((codes) => localStorage.setItem('crypto-notepad-themes', `Paper:${codes}`), codes);
+            await page.reload();
+            await page.click('#settings-button');
+            await openSection(page, 'general');
+            for (const [name, color, scheme] of [['paper', 'rgb(252, 246, 232)', 'light'], ['midnight', 'rgb(18, 25, 41)', 'dark'], ['black', 'rgb(0, 0, 0)', 'dark']] as const) {
+                await page.selectOption('#theme-select', `standard-${name}`);
+                assert.equal(await getBack(), color);
+                assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), scheme);
+            }
+            await page.selectOption('#theme-select', { value: 'Paper' });
+            assert.equal(await getBack(), 'rgb(171, 205, 239)', 'the theme of the user');
+            await page.selectOption('#theme-select', 'standard-black');
+            await page.reload();
+            assert.equal(await getBack(), 'rgb(0, 0, 0)');
+            await page.click('#settings-button');
+            await page.click('#theme-edit');
+            assert.equal(await page.inputValue('#theme-name'), 'Black');
+            assert.equal(await page.isDisabled('#theme-delete'), true);
+            await page.getByLabel('Editor, text, code of the color').fill('#00FF00');
+            await page.getByLabel('Editor, text, code of the color').press('Tab');
+            assert.equal(await page.inputValue('#theme-name'), 'My theme');
+            assert.equal(await getBack(), 'rgb(0, 0, 0)');
+            await page.fill('#theme-name', 'midnight');
+            await page.press('#theme-name', 'Tab');
+            assert.equal(await page.textContent('#theme-dialog .error'), 'This name is already used.');
+            await page.click('#theme-dialog .cancel');
+            await page.selectOption('#theme-select', 'light');
+            assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-custom-theme')), false);
             await close(page);
         });
 
