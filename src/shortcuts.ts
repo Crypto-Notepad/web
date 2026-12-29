@@ -22,6 +22,26 @@ export function isFileLaunch(address: string): boolean {
     return new URL(address, 'https://localhost/').searchParams.get('action') === 'file';
 }
 
+/** Another app has shared files with this one, the service worker keeps them until the page asks */
+export function isShareLaunch(address: string): boolean {
+    return new URL(address, 'https://localhost/').searchParams.get('action') === 'share';
+}
+
+export async function takeShared(): Promise<File[]> {
+    const files = await new Promise<File[]>((resolve) => {
+        setTimeout(() => resolve([]), 5000);
+        void navigator.serviceWorker.ready.then(({ active }) => {
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = ({ data }) => resolve(data.result ?? []);
+            active!.postMessage('takeShared', [port2]);
+        });
+    });
+    if (files.length === 0) {
+        throw new Error('The shared file has not come. Try to share it again.');
+    }
+    return files;
+}
+
 /**
  * The page is opened with the address of a shortcut, and nothing is lost: it is new, or the browser asks before leaving a page with changes.
  * Where the browser supports it (`launch_handler` in the manifest), a shortcut is passed to a window that is already open instead,

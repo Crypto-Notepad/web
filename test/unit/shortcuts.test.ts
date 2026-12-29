@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { getAction, isFileLaunch } from '../../src/shortcuts.ts';
+import { getAction, isFileLaunch, isShareLaunch } from '../../src/shortcuts.ts';
 
 test('finds the command of a shortcut', () => {
     assert.equal(getAction('https://crypto-notepad.github.io/web/?action=new'), 'new');
@@ -23,6 +23,14 @@ test('the shortcuts of the manifest are known commands in its scope, and have ic
         }
     }
     assert.equal(manifest.id, manifest.start_url);
+});
+
+test('a start with shared files, and only encrypted ones are accepted', () => {
+    const { share_target: target } = JSON.parse(readFileSync(new URL('../../static/manifest.webmanifest', import.meta.url), 'utf8'));
+    assert.equal(isShareLaunch(target.action), true);
+    assert.equal(isShareLaunch('./?action=file'), false);
+    // Without the service worker the files would go to the server
+    assert.deepEqual(target.params, { files: [{ name: 'file', accept: ['application/vnd.crypto-notepad', 'application/octet-stream', '.cnp'] }] });
 });
 
 test('a start with a file from the system', () => {

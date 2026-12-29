@@ -30,7 +30,7 @@ import { showStatus, startStatusBar } from './status-bar.ts';
 import { startToolbarItems } from './toolbar-items.ts';
 import { startUpdates } from './updates.ts';
 import { startInstall } from './install.ts';
-import { getAction, isFileLaunch, startShortcuts } from './shortcuts.ts';
+import { getAction, isFileLaunch, isShareLaunch, startShortcuts, takeShared } from './shortcuts.ts';
 import { isEncryptedNote, type NewLine, readTextFile, removeExtension, toTextContent, toTextFileName } from './text-file.ts';
 import { startTheme } from './theme.ts';
 import { getDevice } from './device.ts';
@@ -287,21 +287,29 @@ async function openNote(getFile: () => Promise<OpenedFile | null>): Promise<void
     }
 }
 
-const launchedFiles: FileSystemFileHandle[] = [];
+const launched: (() => Promise<void>)[] = [];
 
-/** Files that are opened in the file manager of the system. They wait while the user is busy with something else in this window */
-async function openLaunched(handle: FileSystemFileHandle): Promise<void> {
-    launchedFiles.push(handle);
-    if (launchedFiles.length > 1) {
+/** Files that are opened in the file manager of the system or shared by another app. They wait while the user is busy with something else in this window */
+async function openWhenReady(open: () => Promise<void>): Promise<void> {
+    launched.push(open);
+    if (launched.length > 1) {
         return;
     }
-    while (launchedFiles.length > 0) {
+    while (launched.length > 0) {
         while (isBusy || document.querySelector('dialog[open]')) {
             await new Promise((resolve) => setTimeout(resolve, 200));
         }
-        await runCommand('Unable to open the file:', () => openHereOrInNewWindow(launchedFiles[0]!));
-        launchedFiles.shift();
+        await runCommand('Unable to open the file:', launched[0]!);
+        launched.shift();
     }
+}
+
+const openLaunched = (handle: FileSystemFileHandle) => openWhenReady(() => openHereOrInNewWindow(handle));
+
+async function openShared(): Promise<void> {
+    let files: File[] = [];
+    await openWhenReady(async () => { files = await takeShared(); });
+    files.forEach((file) => void openWhenReady(() => openNote(async () => ({ file, handle: null }))));
 }
 
 async function openHereOrInNewWindow(handle: FileSystemFileHandle): Promise<void> {
@@ -892,7 +900,8 @@ function start(): void {
     });
     update();
     const isWithFile = isFileLaunch(location.href);
-    const isShortcut = isWithFile || getAction(location.href) !== null; // the user wants another note
+    const isShared = isShareLaunch(location.href);
+    const isShortcut = isWithFile || isShared || getAction(location.href) !== null; // the user wants another note
     const kept = loadKept();
     const opened = startOpened({
         getFile: () => note.fileContent === null || note.needsSalt ? null : { name: note.name, content: note.fileContent, handle: note.handle, modified: note.modified },
@@ -919,6 +928,9 @@ function start(): void {
         open: () => runCommand('Unable to open the file:', openAfterTap)
     }, (handle) => void openLaunched(handle));
     startOtherWindows(() => note.handle);
+    if (isShared) {
+        void openShared();
+    }
     if (isWithFile) {
         receiveFile((handle) => void openLaunched(handle));
     }

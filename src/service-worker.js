@@ -35,6 +35,18 @@ async function install() {
     }
 }
 
+// Files that another app has shared. They wait for the page only in the memory, so nothing is written to the disk
+let shared = [];
+
+async function receiveShared(request) {
+    try {
+        shared = (await request.formData()).getAll('file').filter((file) => file instanceof File);
+    } catch {
+        shared = []; // the page says that nothing has come
+    }
+    return Response.redirect(new URL('./?action=share', scope), 303);
+}
+
 async function deleteOldCaches() {
     const current = await getCurrentCache();
     const names = await caches.keys();
@@ -42,6 +54,11 @@ async function deleteOldCaches() {
 }
 
 const commands = {
+    async takeShared() {
+        const files = shared;
+        shared = [];
+        return files;
+    },
     async check() {
         const latest = await getLatest();
         return { ...latest, isInstalled: prefix + latest.hash === await getCurrentCache() };
@@ -76,7 +93,9 @@ addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
     const path = url.origin === scope.origin && url.pathname.startsWith(scope.pathname) ? url.pathname.slice(scope.pathname.length) : null;
     const file = path === '' || path === 'index.html' ? './' : path;
-    if (event.request.method === 'GET' && paths.has(file)) {
+    if (event.request.method === 'POST' && file === './' && url.searchParams.get('action') === 'share') {
+        event.respondWith(receiveShared(event.request));
+    } else if (event.request.method === 'GET' && paths.has(file)) {
         event.respondWith((async () => {
             const current = await getCurrentCache();
             return current && await (await caches.open(current)).match(new URL(file, scope).href) || fetch(event.request);
