@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-29)
 
 * New look of the settings: sections with icons, groups and switches, full screen on a phone
 * On a phone a swipe to the right goes back in the settings
