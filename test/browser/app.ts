@@ -688,7 +688,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await page.isDisabled('#theme-new'), true);
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]'); // back in the settings
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
+            assert.deepEqual(await getOptions(), ['Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme', 'My theme 2']);
             // With three themes the standard ones can only be selected
             await page.selectOption('#theme-select', 'light');
             assert.equal(await page.evaluate(() => document.documentElement.getAttribute('style')?.includes('--panel') ?? false), false);
@@ -715,12 +715,33 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#theme-name')!.value === 'Dark');
             await page.click('#theme-dialog .cancel');
             await page.waitForSelector('#settings-dialog[open]');
-            assert.deepEqual(await getOptions(), ['Same as the device', 'Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme']);
+            assert.deepEqual(await getOptions(), ['Light', 'Paper', 'Dark', 'Midnight', 'Black', '<b>Ніч</b> / 1:2', 'My theme']);
             assert.deepEqual(await getColors(), standard);
             // Damaged settings do no harm
             await page.evaluate(() => { localStorage.setItem('crypto-notepad-themes', 'x:1/%E0:2'); localStorage.setItem('crypto-notepad-theme', 'x'); });
             await page.reload();
             assert.deepEqual(await getColors(), standard);
+            await close(page);
+        });
+
+        test('the theme is the same as on the device until the user selects one', async () => {
+            const page = await openApp(server.url, { colorScheme: 'dark' });
+            const getThemes = async () => [await page.inputValue('#theme-select'), await page.evaluate(() => document.documentElement.dataset.theme)];
+            assert.deepEqual(await getThemes(), ['dark', 'dark']);
+            await page.emulateMedia({ colorScheme: 'light' });
+            await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+            assert.deepEqual(await getThemes(), ['light', 'light']);
+            await page.click('#settings-button');
+            await openSection(page, 'general');
+            await page.selectOption('#theme-select', 'dark');
+            await page.reload();
+            assert.deepEqual(await getThemes(), ['dark', 'dark']);
+            await page.click('#settings-button');
+            await openSection(page, 'all');
+            await page.click('#reset-settings');
+            await page.click('#message-dialog .primary');
+            await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+            assert.deepEqual(await getThemes(), ['light', 'light']);
             await close(page);
         });
 
@@ -825,7 +846,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await other.click('#message-dialog .primary');
             assert.match(await importFile(content), /^Replace all settings/);
             await other.click('#message-dialog button:first-child');
-            assert.equal(await other.inputValue('#theme-select'), 'system');
+            assert.equal(await other.inputValue('#theme-select'), 'light', 'as on the device');
             await importFile(content);
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'tabler');
@@ -840,7 +861,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await importFile(JSON.stringify({ app: 'Crypto Notepad Web', settings: { theme: '<b>', themes: '%', icons: '../x', 'editor-size': '1e9', 'lock-idle': '-1', generator: '{', 'check-updates': 'yes', other: 'x' } }));
             await other.click('#message-dialog .primary');
             await other.waitForFunction(() => document.querySelector<HTMLSelectElement>('#icons-select')!.value === 'color');
-            assert.equal(await getState(other), 'system,color,system,16,key,8,12,0,off,0');
+            assert.equal(await getState(other), 'light,color,system,16,key,8,12,0,off,0');
             assert.deepEqual(await other.evaluate(() => [localStorage.getItem('crypto-notepad-other'), localStorage.getItem('crypto-notepad-check-updates')]), [null, 'no']);
             await close(other);
             await close(page);
@@ -1083,7 +1104,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
                 await openSection(page, 'general');
                 await page.selectOption('#theme-select', 'light');
                 assert.equal(await page.getAttribute('meta[name=theme-color]', 'content'), '#f0f0f0');
-                await page.selectOption('#theme-select', 'system');
+                await page.selectOption('#theme-select', 'dark');
                 await page.click('#settings-dialog .cancel');
                 await page.waitForFunction(() => document.querySelector('meta[name=theme-color]')!.getAttribute('content') === '#2d2d2d');
                 await page.waitForFunction(() => !document.querySelector('.ios-bar'));
