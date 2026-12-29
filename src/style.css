@@ -275,7 +275,7 @@ main {
     }
 }
 
-/* Find and replace. On a phone: the field with the arrows, the options under it, then the replacement */
+/* Find and replace. On a phone: the field with the arrows, the replacement, then the options. The panel grows up, so the button of the replacement stays under the finger */
 #find-panel {
     display: grid;
     grid-template-columns: 1fr repeat(3, 40px);
@@ -329,6 +329,7 @@ main {
 }
 
 .find-options {
+    order: 1;
     margin: -2px 0;
 }
 
@@ -482,6 +483,13 @@ main {
     #find-panel #replace-toggle {
         grid-column: 1;
         padding: 0;
+    }
+
+    /* It is as high as both lines, so the second click at the same place closes the replacement */
+    #find-panel #replace-toggle.on {
+        grid-row: 1 / 3;
+        align-self: stretch;
+        height: auto;
     }
 
     #find-input {

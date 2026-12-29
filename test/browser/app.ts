@@ -1263,14 +1263,21 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             for (const { width, lines } of [{ width: 1100, lines: 1 }, { width: 660, lines: 1 }, { width: 360, lines: 2 }]) {
                 const page = await openApp(server.url, { viewport: { width, height: 500 } });
                 await page.click('#find-button');
-                const getRows = () => page.evaluate(() => new Set([...document.querySelectorAll<HTMLElement>('#find-panel :is(button, label, input[type=text])')]
+                const getRows = () => page.evaluate(() => new Set([...document.querySelectorAll<HTMLElement>('#find-panel :is(button:not(#replace-toggle), label, input[type=text])')]
                     .filter((element) => element.offsetParent).map((element) => Math.round(element.getBoundingClientRect().top + element.offsetHeight / 2))).size);
                 assert.equal(await getRows(), lines);
                 await page.click('#replace-toggle');
-                assert.equal(await getRows(), lines + 1);
+                assert.equal(await getRows(), lines + 1, 'one line more');
                 const [find, replace] = await page.evaluate(() => ['#find-input', '#replace-input'].map((selector) => document.querySelector(selector)!.getBoundingClientRect()).map(({ left, right }) => [Math.round(left), Math.round(right)]));
                 assert.equal(find![0], replace![0]);
                 assert.ok(lines > 1 || find![1] === replace![1], 'the same width');
+                // The panel grows up, but the next click at the same place closes the replacement
+                await page.click('#replace-toggle');
+                const box = (await page.locator('#replace-toggle').boundingBox())!;
+                for (const isShown of [true, false, true, false]) {
+                    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+                    assert.equal(await page.isVisible('#replace-row'), isShown);
+                }
                 await close(page);
             }
         });
