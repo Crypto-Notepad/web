@@ -592,6 +592,27 @@ footer > :not(#state) {
     border-left: 1px solid var(--line);
 }
 
+/* Without the status bar only its messages are shown, over the page, so the text doesn't move */
+:root[data-status-bar="off"] body {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+:root[data-status-bar="off"] footer:not(.message),
+:root[data-status-bar="off"] footer > :not(#state) {
+    display: none;
+}
+
+:root[data-status-bar="off"] footer {
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
+    padding: 6px 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+
 /* The name of the file. If the place is not enough, it is shortened first */
 h1 {
     display: flex;
