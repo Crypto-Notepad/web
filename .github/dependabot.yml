@@ -1,0 +1,28 @@
+# A new version is offered two weeks after it is published, because harmful ones are usually found in the first days.
+# Fixes of known vulnerabilities don't wait. Every update is a pull request, nothing is merged by itself
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      packages:
+        patterns: ['*']
+    ignore:
+      # It is updated together with the image of the container in build.yml
+      - dependency-name: playwright
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ['*']

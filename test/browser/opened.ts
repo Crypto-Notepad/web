@@ -24,10 +24,13 @@ export function testOpened(engine: BrowserType): void {
             server.close();
         });
 
-        async function newContext(useFileSystem = false): Promise<BrowserContext> {
+        async function newContext(useFileSystem = false, openLast = true): Promise<BrowserContext> {
             const context = await browser.newContext();
             context.setDefaultTimeout(10_000);
-            await context.addInitScript((useFileSystem) => {
+            await context.addInitScript(({ useFileSystem, openLast }) => {
+                if (openLast) {
+                    localStorage.getItem('crypto-notepad-open-last') ?? localStorage.setItem('crypto-notepad-open-last', 'yes');
+                }
                 for (const [name, value] of [['check-updates', 'no'], ['download-info', 'shown'], ['password-tip', 'shown']]) {
                     localStorage.getItem(`crypto-notepad-${name}`) ?? localStorage.setItem(`crypto-notepad-${name}`, value!);
                 }
@@ -49,7 +52,7 @@ export function testOpened(engine: BrowserType): void {
                     readTestFile: async () => (await (await getHandle()).getFile()).text(),
                     removeTestFile: async () => (await navigator.storage.getDirectory()).removeEntry('note.cnp')
                 });
-            }, useFileSystem);
+            }, { useFileSystem, openLast });
             return context;
         }
         async function newPage(context: BrowserContext, query = ''): Promise<Page> {
@@ -273,6 +276,43 @@ export function testOpened(engine: BrowserType): void {
             await close(context);
         });
 
+        test('the last note is not opened at startup until the user turns it on, but it stays after a reload', async () => {
+            const context = await newContext(false, false);
+            const first = await newPage(context);
+            await openNote(first);
+            await first.reload();
+            await waitForLocked(first);
+            await first.close();
+            const second = await newPage(context);
+            await assertEmpty(second);
+            assert.equal((await getRecords(second)).length, 1, 'kept, a stopped tab can need it');
+            await second.click('#settings-button');
+            await second.click('#files-tab');
+            assert.equal(await second.isChecked('#open-last'), false);
+            await second.uncheck('#keep-opened');
+            assert.equal(await second.isDisabled('#open-last'), true, 'nothing to open');
+            await second.check('#keep-opened');
+            await second.check('#open-last');
+            await second.click('#settings-dialog .cancel');
+            await openNote(second, 'second.cnp');
+            await second.close();
+            const third = await newPage(context);
+            await waitForLocked(third, 'second.cnp');
+            // A note that was closed long ago is deleted
+            await third.evaluate(() => new Promise<void>((resolve) => {
+                const request = indexedDB.open('crypto-notepad-opened');
+                request.onsuccess = () => {
+                    const { transaction } = request.result.transaction('notes', 'readwrite').objectStore('notes').put({ id: 'old', name: 'old.cnp', content: '', handle: null, used: Date.now() - 8 * 24 * 60 * 60 * 1000 });
+                    transaction!.oncomplete = () => { request.result.close(); resolve(); };
+                };
+            }));
+            await third.evaluate(() => localStorage.setItem('crypto-notepad-open-last', 'no')); // otherwise it is opened
+            const fourth = await newPage(context);
+            const records = await waitForRecords(fourth, (records) => !records.some(({ id }) => id === 'old'));
+            assert.deepEqual(records.map(({ name }) => name), ['second.cnp']);
+            await close(context);
+        });
+
         test('the setting turns it off and deletes the kept notes', async () => {
             const context = await newContext();
             const closed = await newPage(context);
@@ -284,7 +324,7 @@ export function testOpened(engine: BrowserType): void {
             assert.equal((await getRecords(page)).length, 2);
             assert.equal(await page.isChecked('#keep-opened'), true, 'on by default');
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await page.click('#files-tab');
             await page.uncheck('#keep-opened');
             await page.click('#settings-dialog .cancel');
             await waitForRecords(page, (records) => records.length === 0);
@@ -299,7 +339,7 @@ export function testOpened(engine: BrowserType): void {
             await page.waitForTimeout(300);
             assert.deepEqual(await getRecords(page), []);
             await page.click('#settings-button');
-            await page.click('#security-tab');
+            await page.click('#files-tab');
             await page.check('#keep-opened');
             await waitForRecords(page, (records) => records.length === 1); // the opened note at once
             // A file with settings turns it off in the same way, also for the notes of closed windows
@@ -314,6 +354,217 @@ export function testOpened(engine: BrowserType): void {
             await page.click('#message-dialog .primary');
             await waitForRecords(page, (records) => records.length === 0);
             assert.equal(await page.isChecked('#keep-opened'), false);
+            await close(context);
+        });
+
+        test('the last key file is remembered only if it is turned on', { skip: engine.name() !== 'chromium' }, async () => {
+            const context = await newContext(true);
+            const page = await newPage(context);
+            const key = 'key file';
+            await page.evaluate(async ([content, key]) => {
+                await (window as any).writeTestFile(content);
+                const stream = await (await (await navigator.storage.getDirectory()).getFileHandle('key.bin', { create: true })).createWritable();
+                await stream.write(key!);
+                await stream.close();
+            }, [referenceEncrypt(text, password, hashKeyFile(Buffer.from(key))), key]);
+            await context.addInitScript(() => {
+                const openNote = window.showOpenFilePicker!;
+                window.showOpenFilePicker = async () => document.querySelector('dialog[open], #lock-panel:not([hidden])') ? [await (await navigator.storage.getDirectory()).getFileHandle('key.bin')] : openNote();
+            });
+            await page.reload();
+            const setOn = async (isOn: boolean) => {
+                await page.click('#settings-button');
+                await page.click('#files-tab');
+                await page.setChecked('#keep-key-file', isOn);
+                await page.click('#settings-dialog .cancel');
+            };
+            const getName = (form: string) => page.inputValue(`${form} .key-file input`);
+            const startOpening = async () => {
+                await page.click('#open-button');
+                await page.waitForSelector('#open-dialog[open]');
+                await page.waitForTimeout(200);
+            };
+            await page.click('#settings-button');
+            await page.click('#files-tab');
+            assert.equal(await page.isChecked('#keep-key-file'), false);
+            await page.click('#settings-dialog .cancel');
+            await setOn(true);
+            await startOpening();
+            assert.equal(await getName('#open-dialog'), '');
+            await page.click('#open-dialog .select-key-file');
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#open-dialog .key-file input')!.value === 'key.bin');
+            await page.click('#open-dialog .cancel');
+            await startOpening();
+            assert.equal(await getName('#open-dialog'), 'key.bin');
+            await page.click('#open-dialog .clear-key-file');
+            await page.fill('#open-dialog [name=password]', password);
+            await page.click('#open-dialog .primary');
+            await page.waitForFunction(() => document.querySelector('#open-dialog .error')!.textContent === 'Select the key file of this note.', undefined);
+            await page.click('#open-dialog .cancel');
+            await startOpening();
+            await enterPassword(page, '#open-dialog');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await page.inputValue('#editor'), text);
+            await waitForRecords(page, (records) => records.length === 1);
+            // After a restart too, and only the name and the access are kept
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#lock-panel .key-file input')!.value === 'key.bin');
+            await unlock(page, text);
+            // The file has disappeared
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForFunction(() => document.querySelector<HTMLInputElement>('#lock-panel .key-file input')!.value === 'key.bin');
+            await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('key.bin'));
+            await enterPassword(page, '#lock-panel');
+            await page.waitForFunction(() => document.querySelector('#lock-panel .error')!.textContent!.startsWith('Unable to read the key file "key.bin", select it again.'));
+            assert.equal(await getName('#lock-panel'), '');
+            await setOn(false);
+            await setOn(true);
+            await page.reload();
+            await waitForLocked(page);
+            await page.waitForTimeout(200);
+            assert.equal(await getName('#lock-panel'), '', 'turning it off deletes it');
+            await close(context);
+        });
+
+        test('the text is not lost if the first saving is interrupted', { skip: engine.name() !== 'chromium' }, async () => {
+            const type = async (page: Page, text: string) => {
+                await page.fill('#editor', text);
+                await page.click('#save-button');
+            };
+            const startSaving = async (page: Page, text: string) => {
+                await type(page, text);
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+            };
+            const waitForState = (page: Page, state: string) => page.waitForFunction((state) => document.querySelector('#state')!.textContent === state, state);
+            const countCopies = (page: Page) => page.evaluate(() => new Promise<number>((resolve) => {
+                const request = indexedDB.open('crypto-notepad');
+                request.onsuccess = () => {
+                    const count = request.result.transaction('drafts').objectStore('drafts').count();
+                    count.onsuccess = () => { request.result.close(); resolve(count.result); };
+                };
+            }));
+            const waitForCopies = async (page: Page, expected: number) => {
+                for (let i = 0; await countCopies(page) !== expected; i++) {
+                    assert.ok(i < 100, `not ${expected} copies`);
+                    await page.waitForTimeout(50);
+                }
+            };
+            const readNew = (page: Page) => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('new.cnp')).getFile()).text());
+            const hang = {
+                'while the place is selected': () => { window.showSaveFilePicker = () => { document.title = 'stopped'; return new Promise(() => undefined); }; },
+                'before the text is written': () => { FileSystemFileHandle.prototype.createWritable = () => { document.title = 'stopped'; return new Promise(() => undefined); }; }
+            };
+            for (const [moment, stop] of Object.entries(hang)) {
+                const context = await newContext(true);
+                let page = await newPage(context);
+                await page.evaluate(stop);
+                await startSaving(page, text);
+                await page.waitForFunction(() => document.title === 'stopped');
+                await waitForCopies(page, 1);
+                await page.close();
+                page = await newPage(context);
+                await page.waitForSelector('#restore-dialog[open]');
+                if (moment === 'before the text is written') {
+                    assert.equal(await readNew(page), '', 'the file is empty, as on Android');
+                }
+                await enterPassword(page, '#restore-dialog');
+                await page.waitForSelector('#restore-dialog', { state: 'hidden' });
+                assert.equal(await page.inputValue('#editor'), text, moment);
+                await page.click('#save-button');
+                await waitForState(page, 'Saved');
+                assert.equal(referenceDecrypt(await readNew(page), password, null), text, moment);
+                await waitForCopies(page, 0);
+                // A changed note: there is one copy, and it is restored in the panel of the locked note
+                await page.evaluate(stop);
+                await page.evaluate(() => { FileSystemFileHandle.prototype.createWritable = () => { document.title = 'stopped'; return new Promise(() => undefined); }; });
+                await type(page, 'changed');
+                await page.waitForFunction(() => document.title === 'stopped');
+                await waitForCopies(page, 1);
+                await page.close();
+                page = await newPage(context);
+                await waitForLocked(page, 'new.cnp');
+                await unlock(page, 'changed');
+                await close(context);
+            }
+
+            const context = await newContext(true);
+            const page = await newPage(context);
+            // The system tells that the file is written, but it is empty
+            await page.evaluate(() => {
+                const prototype = FileSystemFileHandle.prototype as any;
+                const { createWritable } = prototype;
+                prototype.createWritable = async () => { prototype.createWritable = createWritable; return { write: async () => undefined, close: async () => undefined }; };
+            });
+            await startSaving(page, text);
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /not saved.*is empty/s);
+            await waitForState(page, 'Not saved');
+            await waitForCopies(page, 1);
+            await page.click('#message-dialog .primary');
+            await waitForState(page, 'Saved');
+            assert.equal(referenceDecrypt(await readNew(page), password, null), text);
+            await waitForCopies(page, 0);
+            // The user has changed their mind: no copy with a password that is not used
+            await page.click('#new-button');
+            await page.evaluate(() => { window.showSaveFilePicker = async () => { throw new DOMException('', 'AbortError'); }; });
+            await startSaving(page, 'second');
+            await waitForState(page, 'Not saved');
+            await waitForCopies(page, 0);
+            assert.equal(await page.inputValue('#editor'), 'second');
+            // Turned off by the user: nothing is kept
+            await page.click('#settings-button');
+            await page.click('#files-tab');
+            await page.uncheck('#keep-changes');
+            await page.click('#settings-dialog .cancel');
+            await page.evaluate(() => { window.showSaveFilePicker = () => { document.title = 'stopped'; return new Promise(() => undefined); }; });
+            await startSaving(page, 'second');
+            await page.waitForFunction(() => document.title === 'stopped');
+            assert.equal(await countCopies(page), 0);
+            await close(context);
+        });
+
+        test('the note is saved even if the storage of the browser does not answer or fails', { skip: engine.name() !== 'chromium' }, async () => {
+            for (const isSilent of [true, false]) {
+                const context = await newContext(true);
+                const page = await newPage(context);
+                await page.waitForTimeout(300);
+                await page.evaluate((isSilent) => {
+                    IDBDatabase.prototype.transaction = (() => {
+                        if (!isSilent) {
+                            throw new DOMException('No storage', 'UnknownError');
+                        }
+                        return { objectStore: () => ({ put: () => ({}), delete: () => ({}), getAll: () => ({}) }) };
+                    }) as any;
+                }, isSilent);
+                await page.fill('#editor', text);
+                await page.click('#save-button');
+                await page.fill('#new-password-dialog [name=password]', password);
+                await page.fill('#new-password-dialog [name=confirmation]', password);
+                await page.click('#new-password-dialog .primary');
+                for (const expected of [text, 'changed']) {
+                    await page.waitForFunction(() => document.querySelector<HTMLElement>('#changed-mark')!.hidden && !document.querySelector<HTMLButtonElement>('#save-button')!.disabled);
+                    const saved = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('new.cnp')).getFile()).text());
+                    assert.equal(referenceDecrypt(saved, password, null), expected);
+                    if (expected === text) {
+                        await page.fill('#editor', 'changed');
+                        await page.click('#save-button');
+                    }
+                }
+                assert.equal(await page.isVisible('#message-dialog'), false);
+                await close(context);
+            }
+        });
+
+        test('an empty file is explained', { skip: engine.name() !== 'chromium' }, async () => {
+            const context = await newContext(true);
+            const page = await newPage(context);
+            await page.click('#open-button');
+            await page.waitForSelector('#message-dialog[open]');
+            assert.match((await page.textContent('#message-text'))!, /"note\.cnp" is empty, its saving was not finished/);
             await close(context);
         });
 

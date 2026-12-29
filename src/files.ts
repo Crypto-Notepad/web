@@ -18,7 +18,8 @@ declare global {
         showSaveFilePicker?(options?: PickerOptions): Promise<FileSystemFileHandle>;
     }
     interface FileSystemFileHandle {
-        requestPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>;
+        requestPermission?(options: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
+        remove?(): Promise<void>;
     }
     interface DataTransferItem {
         getAsFileSystemHandle?(): Promise<FileSystemHandle | null>;
@@ -29,6 +30,8 @@ declare global {
 }
 
 export const canSaveToSameFile = window.showSaveFilePicker !== undefined && window.showOpenFilePicker !== undefined;
+
+export const canDeleteFile = canSaveToSameFile && 'remove' in FileSystemFileHandle.prototype;
 
 // Phones don't know this type of files and could make all of them unavailable
 const isPhone = matchMedia('(pointer: coarse)').matches;
@@ -61,7 +64,24 @@ export async function pickFile(): Promise<OpenedFile | null> {
     return file && { file, handle: null };
 }
 
-/** For a key file too, so any file can be selected */
+/** Any file, with the access to it, if the browser can give it */
+export async function pickKeyFile(): Promise<OpenedFile | null> {
+    if (!canSaveToSameFile) {
+        const file = await pickAnyFile();
+        return file && { file, handle: null };
+    }
+    try {
+        const handle = (await duringSystemDialog(() => window.showOpenFilePicker!()))[0]!;
+        return { file: await handle.getFile(), handle };
+    } catch (error) {
+        if (isCanceled(error)) {
+            return null;
+        }
+        throw error;
+    }
+}
+
+/** For a file with settings, and for the browsers that can't give the access to a file */
 export function pickAnyFile(): Promise<File | null> {
     return duringSystemDialog(() => new Promise((resolve) => {
         const input = document.createElement('input');
@@ -122,7 +142,10 @@ export async function pickSaveTarget(name: string): Promise<SaveTarget> {
     }
 }
 
-/** The browser writes to a temporary file first, so an interrupted saving can't destroy the previous content */
+/**
+ * On a computer the browser writes to a temporary file first, so an interrupted saving can't destroy the previous content.
+ * Android can't replace a file in one step, so there the file can stay empty, see keepWhileSaving
+ */
 export async function writeFile(handle: FileSystemFileHandle, content: string): Promise<void> {
     const stream = await handle.createWritable();
     try {
@@ -132,8 +155,9 @@ export async function writeFile(handle: FileSystemFileHandle, content: string): 
         throw error;
     }
     await stream.close();
-    if (await (await handle.getFile()).text() !== content) {
-        throw new Error('The saved file is different from the note. Save it again with another name.');
+    const saved = await (await handle.getFile()).text();
+    if (saved !== content) {
+        throw new Error(saved === '' ? 'The file is empty, nothing was written to it.' : 'The saved file is different from the note.');
     }
 }
 

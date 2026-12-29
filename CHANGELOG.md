@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0 (2026-12-29)
+
+* The first stable version
+* The name of the file is in the status bar, and there is more place for the text
+* On a phone a file can be opened with a large icon in the middle of an empty note
+* If saving is interrupted, for example on Android, the note can be restored
+* More commands for the toolbar: Cut, Copy, Paste, Select All, Word Wrap and others
+* Tab width, left padding, and opening links in the text with Ctrl+Click
+* The status bar can show Read-Only, Word Wrap and the time until the clipboard is cleared
+* The installed app has more hotkeys: Ctrl+N, Ctrl+L, F1 and others
+* The last key file can be remembered in Chrome and Edge, off by default
+* **Open the last note at startup** is a setting now, off by default
+* Commands that are turned off are hidden everywhere, also in the More menu
+* On a phone the changes of the status bar are seen at once
+* The top strip of an iPhone has the color of the theme
+* Clearer icons of the generator, export and date in the Tabler set
+* Stronger protection of the page from scripts
+* The released HTML file is signed by GitHub, so it can be checked
+
 ## 0.9.3-beta (2026-12-28)
 
 * Files saved by versions older than 2.0.0 can be opened

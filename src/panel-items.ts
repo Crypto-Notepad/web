@@ -4,8 +4,8 @@ export interface PanelItem {
     readonly isShown: boolean;
 }
 
-/** Unknown names are left out, and something new after an update is added as hidden, so it doesn't change the panel of the user */
-export function parseItems(text: string, names: readonly string[]): PanelItem[] {
+/** Unknown names are left out, and something new after an update is added at the end */
+export function parseItems(text: string, names: readonly string[], isNewShown: (name: string) => boolean = () => false): PanelItem[] {
     const items = new Map<string, PanelItem>();
     for (const part of text.split(',')) {
         const name = part.trim().replace(/^-/, '');
@@ -13,7 +13,7 @@ export function parseItems(text: string, names: readonly string[]): PanelItem[] 
             items.set(name, { name, isShown: !part.trim().startsWith('-') });
         }
     }
-    return [...items.values(), ...names.filter((name) => !items.has(name)).map((name) => ({ name, isShown: false }))];
+    return [...items.values(), ...names.filter((name) => !items.has(name)).map((name) => ({ name, isShown: isNewShown(name) }))];
 }
 
 export function formatItems(items: readonly PanelItem[]): string {

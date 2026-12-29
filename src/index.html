@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Security-Policy" content="{{csp}}">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Crypto Notepad</title>
-    <meta name="description" content="Opens and saves encrypted Crypto Notepad files in the browser. Notes and passwords are never sent anywhere.">
+    <meta name="description" content="Simple notepad that keeps your notes encrypted. They never leave your device.">
     <meta name="referrer" content="no-referrer">
     <meta name="google" content="notranslate">
     <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -14,13 +14,6 @@
     {{head}}
 </head>
 <body>
-    <header>
-        <img src="{{icon}}" width="24" height="24" alt="">
-        <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
-        <span class="tag">v{{version}}</span>
-        <span id="read-only-tag" class="tag" hidden>Read-Only</span>
-    </header>
-
     <div id="toolbar" role="toolbar" aria-label="Commands">
         <button type="button" id="new-button" title="New">{{New}}<span>New</span></button>
         <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
@@ -28,13 +21,22 @@
         <div id="more-menu">
             <button type="button" id="recent-button" title="Recent files" hidden>{{Recent}}<span>Recent</span></button>
             <button type="button" id="save-as-button" title="Save As (Ctrl+Shift+S)">{{SaveAs}}<span>Save As</span></button>
+            <button type="button" id="save-close-button" title="Save and Close">{{SaveAndClose}}<span>Save and Close</span></button>
+            <button type="button" id="delete-file-button" title="Delete File" hidden>{{DeleteFile}}<span>Delete File</span></button>
             <button type="button" id="password-button" title="Change Password">{{Key}}<span>Password</span></button>
             <button type="button" id="generator-button" title="Password Generator (Ctrl+P)">{{PasswordGenerator}}<span>Generator</span></button>
             <button type="button" id="export-button" title="Export to a text file (not encrypted)">{{Export}}<span>Export</span></button>
             <button type="button" id="undo-button" title="Undo (Ctrl+Z)">{{Undo}}<span>Undo</span></button>
             <button type="button" id="redo-button" title="Redo (Ctrl+Y)">{{Redo}}<span>Redo</span></button>
+            <button type="button" id="cut-button" title="Cut (Ctrl+X)">{{Cut}}<span>Cut</span></button>
+            <button type="button" id="copy-button" title="Copy (Ctrl+C)">{{Copy}}<span>Copy</span></button>
+            <button type="button" id="paste-button" title="Paste (Ctrl+V)">{{Paste}}<span>Paste</span></button>
+            <button type="button" id="select-all-button" title="Select All (Ctrl+A)">{{SelectAll}}<span>Select All</span></button>
+            <button type="button" id="clear-text-button" title="Clear Text">{{ClearText}}<span>Clear Text</span></button>
             <button type="button" id="date-button" title="Insert Date Time">{{DateTime}}<span>Insert Date Time</span></button>
+            <button type="button" id="word-wrap-button" title="Word Wrap" aria-pressed="false">{{WordWrap}}<span>Word Wrap</span></button>
             <button type="button" id="read-only-button" title="Read-Only" aria-pressed="false">{{ReadOnly}}<span>Read-Only</span></button>
+            <button type="button" id="clear-clipboard-button" title="Clear Clipboard">{{ClearClipboard}}<span>Clear Clipboard</span></button>
         </div>
         <button type="button" id="lock-button" title="Lock">{{Lock}}<span>Lock</span></button>
         <button type="button" id="find-button" title="Find (Ctrl+F)">{{Find}}<span>Find</span></button>
@@ -69,6 +71,7 @@
                 </div>
             </fieldset>
         </form>
+        <button type="button" id="open-empty-button" aria-label="Open a file">{{Open}}</button>
     </main>
 
     <div id="find-panel" role="search" aria-label="Find and replace" hidden>
@@ -92,11 +95,16 @@
     </div>
 
     <footer role="status">
-        <strong id="state">Ready</strong>
+        <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
+        <span id="read-only-tag" hidden><span class="tag">Read-Only</span></span>
+        <span id="state">Ready</span>
         <span id="length">Length: 0</span>
         <span id="lines">Lines: 1</span>
         <span id="size" hidden></span>
         <span id="modified" hidden></span>
+        <span id="readonly" hidden></span>
+        <span id="wrap" hidden></span>
+        <span id="clipboard" hidden role="none" aria-live="off"></span>
     </footer>
 
     <dialog id="open-dialog" aria-labelledby="open-title">
@@ -273,6 +281,7 @@
                 <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">General</button>
                 <button type="button" role="tab" id="editor-tab" aria-controls="editor-settings" aria-selected="false" tabindex="-1">Editor</button>
                 <button type="button" role="tab" id="security-tab" aria-controls="security-settings" aria-selected="false" tabindex="-1">Security</button>
+                <button type="button" role="tab" id="files-tab" aria-controls="files-settings" aria-selected="false" tabindex="-1">Files</button>
                 <button type="button" role="tab" id="about-tab" aria-controls="about-settings" aria-selected="false" tabindex="-1">About</button>
             </div>
             <div class="panels">
@@ -301,11 +310,6 @@
                         <span>Toolbar</span>
                         <button type="button" id="toolbar-edit">Customize…</button>
                     </div>
-                    <label class="option" id="recent-option" hidden>
-                        <span id="recent-on-name">Recent files</span>
-                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
-                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
-                    </label>
                     <div class="option">
                         <span>Settings file</span>
                         <span class="pair">
@@ -323,6 +327,18 @@
                     <label class="option">
                         <span>Font size</span>
                         <select id="editor-size"></select>
+                    </label>
+                    <label class="option">
+                        <span>Tab width</span>
+                        <select id="editor-tab-width"></select>
+                    </label>
+                    <label class="option">
+                        <span>Left padding</span>
+                        <select id="editor-padding"></select>
+                    </label>
+                    <label class="option">
+                        <span>Open links</span>
+                        <select id="editor-links"></select>
                     </label>
                     <label class="option">
                         <span id="editor-wrap-name">Word wrap</span>
@@ -356,6 +372,8 @@
                         <select id="clipboard-clear" aria-labelledby="clipboard-clear-name" aria-describedby="clipboard-clear-info"></select>
                         <small id="clipboard-clear-info">Empties the clipboard, only while the app is open.</small>
                     </label>
+                </div>
+                <div role="tabpanel" id="files-settings" aria-labelledby="files-tab">
                     <label class="option">
                         <span id="keep-changes-name">Restore unsaved changes</span>
                         <input type="checkbox" id="keep-changes" aria-labelledby="keep-changes-name" aria-describedby="keep-changes-info">
@@ -364,15 +382,30 @@
                     <label class="option">
                         <span id="keep-opened-name">Remember the opened note</span>
                         <input type="checkbox" id="keep-opened" aria-labelledby="keep-opened-name" aria-describedby="keep-opened-info">
-                        <small id="keep-opened-info">Shown locked. Its name is readable.</small>
+                        <small id="keep-opened-info">Shown locked after a reload or an update. Its name is readable.</small>
+                    </label>
+                    <label class="option">
+                        <span id="open-last-name">Open the last note at startup</span>
+                        <input type="checkbox" id="open-last" aria-labelledby="open-last-name" aria-describedby="open-last-info">
+                        <small id="open-last-info">It is locked until you enter the password.</small>
                     </label>
                     <p class="hint" id="keep-unavailable" hidden>Not available in this browser.</p>
+                    <label class="option" id="keep-key-file-option" hidden>
+                        <span id="keep-key-file-name">Remember the last key file</span>
+                        <input type="checkbox" id="keep-key-file" aria-labelledby="keep-key-file-name" aria-describedby="keep-key-file-info">
+                        <small id="keep-key-file-info">Less secure: anyone who uses this browser can see which file it is.</small>
+                    </label>
+                    <label class="option" id="recent-option" hidden>
+                        <span id="recent-on-name">Recent files</span>
+                        <input type="checkbox" id="recent-on" aria-labelledby="recent-on-name" aria-describedby="recent-on-info">
+                        <small id="recent-on-info">Keeps their names in this browser, never the text.</small>
+                    </label>
                 </div>
                 <div role="tabpanel" id="about-settings" aria-labelledby="about-tab">
                     <p id="version">Crypto Notepad Web {{version}} {{commit}}</p>
                     <p class="links">
                         <a href="https://crypto-notepad.github.io/" target="_blank" rel="noopener noreferrer">Website</a>
-                        <a href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                        <a id="documentation-link" href="https://github.com/Crypto-Notepad/web/wiki/Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
                         <a href="https://github.com/Crypto-Notepad" target="_blank" rel="noopener noreferrer">GitHub</a>
                         <a href="crypto-notepad.html" id="single-file-link" download="Crypto Notepad.html">Download as one HTML file</a>
                     </p>
@@ -409,13 +442,17 @@
             <h2 tabindex="-1" autofocus>{{Settings}}<span id="toolbar-title">Toolbar and status bar</span></h2>
             <h3>Status bar</h3>
             <div class="checks">
+                <label><input type="checkbox" id="show-name">File name</label>
                 <label><input type="checkbox" id="show-length">Length</label>
                 <label><input type="checkbox" id="show-size">File size</label>
                 <label><input type="checkbox" id="show-lines">Lines</label>
                 <label><input type="checkbox" id="show-modified">Last change</label>
+                <label><input type="checkbox" id="show-readonly">Read-Only</label>
+                <label><input type="checkbox" id="show-wrap">Word Wrap</label>
+                <label><input type="checkbox" id="show-clipboard">Clipboard timer</label>
             </div>
             <h3>Toolbar</h3>
-            <p class="hint">The other commands, and the ones that don't fit, are in the More menu.</p>
+            <p class="hint">Commands that don't fit are in the More menu.</p>
             <ul id="toolbar-items"></ul>
             <div class="buttons">
                 <button type="button" id="toolbar-reset">Standard toolbar</button>

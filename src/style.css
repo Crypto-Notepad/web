@@ -123,42 +123,10 @@ svg {
     stroke-linejoin: round;
 }
 
-/* Title */
-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px 4px;
-}
-
-h1 {
-    display: flex;
-    min-width: 0;
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    white-space: pre;
-}
-
-#file-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.tag {
-    flex: none;
-    padding: 0 7px;
-    white-space: nowrap;
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    color: var(--soft);
-    font-size: 12px;
-}
-
 /* Toolbar */
 #toolbar {
     display: flex;
-    padding: 2px 6px 4px;
+    padding: 4px 6px;
 }
 
 #toolbar button {
@@ -260,7 +228,6 @@ main {
 #editor {
     flex: 1;
     width: 100%;
-    padding: 10px 12px;
     border: 0;
     border-radius: 0;
     outline: 0;
@@ -271,6 +238,40 @@ main {
 ::placeholder {
     color: var(--soft);
     opacity: 1;
+}
+
+/* A large button in the middle of an empty note, only for fingers. After a tap in any other place the text has the focus, and the button is gone */
+#open-empty-button {
+    position: absolute;
+    inset: 0;
+    display: none;
+    width: 128px;
+    height: 128px;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    background: none;
+    opacity: 0.4;
+    animation: appear 0.2s 0.15s backwards; /* not seen if a locked note is shown at startup */
+}
+
+#open-empty-button svg {
+    width: 88px;
+    height: 88px;
+}
+
+@media (pointer: coarse) and (min-height: 320px) {
+    #editor:placeholder-shown:not(:focus, [hidden]) ~ #open-empty-button {
+        display: grid;
+        place-items: center;
+    }
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
 }
 
 /* Find and replace */
@@ -399,7 +400,6 @@ main {
 }
 
 #find-mirror {
-    padding: 10px 12px;
     white-space: pre-wrap;
 }
 
@@ -412,11 +412,55 @@ footer {
 }
 
 footer > * {
+    flex: none;
     padding: 0 8px;
 }
 
-footer span {
+footer > span {
     border-left: 1px solid var(--line);
+}
+
+/* The name of the file. If the place is not enough, it is shortened first */
+h1 {
+    display: flex;
+    flex: 0 100 auto;
+    min-width: 92px;
+    margin: 0;
+    font-size: inherit;
+    font-weight: 600;
+    white-space: pre;
+}
+
+#file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#changed-mark {
+    color: var(--accent);
+}
+
+@media (max-width: 640px) {
+    footer > * {
+        padding: 0 6px;
+    }
+
+    h1 {
+        min-width: 76px;
+    }
+}
+
+.tag {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 11px;
+}
+
+/* The same can be selected as an item of the status bar */
+footer:has(#readonly:not([hidden])) #read-only-tag {
+    display: none;
 }
 
 footer.long {
@@ -424,6 +468,7 @@ footer.long {
 }
 
 #state {
+    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
 }

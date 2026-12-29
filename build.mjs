@@ -40,7 +40,7 @@ const bundleMain = (isSingleFile) => bundle('main.ts', {
 const css = (await build({ ...options, entryPoints: ['src/style.css'] })).outputFiles[0].text.trimEnd();
 
 // The colors are the same as in the Fluent Color set of the Windows app
-const colors = { New: 'green', Open: 'amber', Recent: 'green', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Themes: 'amber', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
+const colors = { New: 'green', Open: 'amber', Recent: 'green', Save: 'blue', SaveAs: 'blue', Key: 'amber', Lock: 'amber', Find: 'blue', Export: 'blue', PasswordGenerator: 'amber', Undo: 'blue', Redo: 'blue', DateTime: 'green', ReadOnly: 'gray', More: 'gray', Settings: 'gray', Themes: 'amber', SaveAndClose: 'blue', DeleteFile: 'red', Cut: 'red', Copy: 'blue', Paste: 'blue', SelectAll: 'blue', ClearText: 'red', WordWrap: 'blue', ClearClipboard: 'red', Eye: 'gray', EyeOff: 'gray', LargeKey: 'amber', LargeKeys: 'amber', Update: 'blue' };
 const outlines = Object.fromEntries(read('icons.txt').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [name, size, ...path] = line.split(' ');
     return [name, { size, path: path.join(' ') }];
@@ -80,7 +80,7 @@ const getHash = (text) => `'${getChecksum(text)}'`;
 // In the addresses, so after an update the browser doesn't mix new files with the old ones it remembers
 const getVersion = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
 // Nothing can be loaded from other websites. Only the file about the latest version can be requested. WebAssembly is needed for Argon2id
-const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
+const getPolicy = (parts) => Object.entries({ 'default-src': "'none'", 'base-uri': "'none'", 'form-action': "'none'", 'require-trusted-types-for': "'script'", 'trusted-types': 'crypto-notepad', ...originalAddress && { 'connect-src': `${originalAddress}version.json` }, ...parts }).map((part) => part.join(' ')).join('; ');
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');

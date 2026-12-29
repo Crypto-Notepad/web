@@ -1,5 +1,5 @@
 /* Themes of the user. Every part of the page has its own background and text, theme.ts sets the colors on the parts */
-:root[data-custom-theme] :is(header, #toolbar, #update-bar, #password-bar, #find-panel, footer) {
+:root[data-custom-theme] :is(#toolbar, #update-bar, #password-bar, #find-panel, footer) {
     background: var(--panel);
     color: var(--text);
 }
@@ -51,6 +51,15 @@
 }
 
 /* The window doesn't cover the page more than it is needed, because the page shows the changes at once */
+/* Only for a moment, see theme.ts */
+.ios-bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10;
+    height: 16px;
+    pointer-events: none;
+}
+
 .live {
     margin-right: 16px;
     scroll-padding-bottom: 64px; /* the buttons are over the end of the window */
@@ -126,8 +135,8 @@
     .live {
         width: 100%;
         max-width: none;
-        max-height: 62%;
-        margin: auto 0 0;
+        max-height: 60%;
+        margin: auto 0 var(--footer, 0); /* the status bar is seen too, its height is set in status-bar.ts */
         border-width: 1px 0 0;
         border-radius: 8px 8px 0 0;
     }

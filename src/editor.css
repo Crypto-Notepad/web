@@ -5,6 +5,8 @@
 :root {
     --editor-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --editor-size: 16px;
+    --editor-tab: 8;
+    --editor-padding: 12px;
 }
 
 #editor,
@@ -13,7 +15,8 @@
     font-size: var(--editor-size);
     line-height: 1.45;
     overflow-wrap: anywhere;
-    tab-size: 8;
+    padding: 10px 12px 10px var(--editor-padding);
+    tab-size: var(--editor-tab);
 }
 
 :root[data-wrap="off"] #editor,

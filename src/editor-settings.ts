@@ -16,9 +16,16 @@ export type FontName = keyof typeof fonts;
 /** In CSS pixels */
 export const sizes = [12, 14, 16, 18, 20, 22, 24, 28, 32];
 
+/** In spaces */
+export const tabWidths = [2, 3, 4, 5, 6, 7, 8];
+/** The space on the left of the text, in CSS pixels */
+export const paddings = [0, 4, 8, 12, 16, 24, 32, 48, 64];
+
 export interface EditorSettings {
     font: FontName;
     size: number;
+    tabWidth: number;
+    padding: number;
     /** Long lines are wrapped. If not, the text is scrolled to the side */
     wrap: boolean;
     rightToLeft: boolean;
@@ -27,9 +34,9 @@ export interface EditorSettings {
 /** Sent to the document after the look of the text has changed, for the parts that measure the text */
 export const changeEvent = 'editor-settings-change';
 
-export const defaults: EditorSettings = { font: 'system', size: 16, wrap: true, rightToLeft: false };
+export const defaults: EditorSettings = { font: 'system', size: 16, tabWidth: 8, padding: 12, wrap: true, rightToLeft: false };
 
-const names = { font: 'editor-font', size: 'editor-size', wrap: 'editor-wrap', rightToLeft: 'editor-right-to-left' } as const;
+const names = { font: 'editor-font', size: 'editor-size', tabWidth: 'editor-tab-width', padding: 'editor-padding', wrap: 'editor-wrap', rightToLeft: 'editor-right-to-left' } as const;
 export const settingNames = Object.values(names);
 
 function isFontName(value: string | null): value is FontName {
@@ -39,10 +46,15 @@ function isFontName(value: string | null): value is FontName {
 /** Wrong values, for example from an older version, are replaced with the default ones */
 export function parseSettings(read: (name: string) => string | null): EditorSettings {
     const font = read(names.font);
-    const size = Number(read(names.size));
+    const readNumber = (name: 'size' | 'tabWidth' | 'padding', allowed: readonly number[]) => {
+        const value = read(names[name]);
+        return value && allowed.includes(Number(value)) ? Number(value) : defaults[name];
+    };
     return {
         font: isFontName(font) ? font : defaults.font,
-        size: sizes.includes(size) ? size : defaults.size,
+        size: readNumber('size', sizes),
+        tabWidth: readNumber('tabWidth', tabWidths),
+        padding: readNumber('padding', paddings),
         wrap: read(names.wrap) === 'no' ? false : defaults.wrap,
         rightToLeft: read(names.rightToLeft) === 'yes' ? true : defaults.rightToLeft
     };
@@ -54,13 +66,12 @@ export function loadSettings(): EditorSettings {
 
 /** Only the values that are not the default ones are kept, so the others follow the future versions */
 export function saveSettings(settings: EditorSettings): void {
-    const values = { font: settings.font, size: String(settings.size), wrap: settings.wrap ? 'yes' : 'no', rightToLeft: settings.rightToLeft ? 'yes' : 'no' };
-    const standard = { font: defaults.font, size: String(defaults.size), wrap: 'yes', rightToLeft: 'no' };
+    const toText = (value: string | number | boolean) => typeof value === 'boolean' ? value ? 'yes' : 'no' : String(value);
     for (const key of Object.keys(names) as (keyof typeof names)[]) {
-        if (values[key] === standard[key]) {
+        if (settings[key] === defaults[key]) {
             remove(names[key]);
         } else {
-            save(names[key], values[key]);
+            save(names[key], toText(settings[key]));
         }
     }
 }

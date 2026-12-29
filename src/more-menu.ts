@@ -2,17 +2,25 @@ import { get } from './dialogs.ts';
 import type { PanelItem } from './panel-items.ts';
 
 /** The commands that can be moved. The settings stay in their place, so they are always found */
-export const commandNames = ['new', 'open', 'save', 'recent', 'save-as', 'password', 'generator', 'export', 'undo', 'redo', 'date', 'read-only', 'lock', 'find'];
+export const commandNames = ['new', 'open', 'save', 'recent', 'save-as', 'save-close', 'delete-file', 'password', 'generator', 'export', 'undo', 'redo',
+    'cut', 'copy', 'paste', 'select-all', 'clear-text', 'date', 'word-wrap', 'read-only', 'clear-clipboard', 'lock', 'find'];
+/** They are off until the user turns them on */
+const rareNames = ['save-close', 'delete-file', 'cut', 'copy', 'paste', 'select-all', 'clear-text', 'word-wrap', 'clear-clipboard'];
+export const isUsual = (name: string) => !rareNames.includes(name);
 const mainNames = ['new', 'open', 'save', 'lock', 'find'];
 
 const phone = matchMedia('(max-width: 640px)');
+const visible = 'button:not([hidden], [data-off])';
 let customItems: readonly PanelItem[] | null = null;
 let arrangeAgain = () => undefined as void;
 
 export const getCommand = (name: string) => get(`#${name}-button`);
 
-/** On a phone only the main commands are on the toolbar */
-export const getStandardItems = (): PanelItem[] => commandNames.map((name) => ({ name, isShown: !phone.matches || mainNames.includes(name) }));
+/** On a phone the main commands are the first ones, so they stay on the toolbar when the user changes something */
+export function getStandardItems(): PanelItem[] {
+    const names = phone.matches ? [...mainNames, ...commandNames.filter((name) => !mainNames.includes(name))] : commandNames;
+    return names.map((name) => ({ name, isShown: isUsual(name) }));
+}
 
 /** Null for the standard ones, which depend on the size of the window */
 export function arrangeToolbar(items: readonly PanelItem[] | null): void {
@@ -27,7 +35,7 @@ export function refreshMoreMenu(): void {
 
 /**
  * The commands that don't fit in the toolbar are in a menu, the last ones first. The main commands stay, unless the user has selected own ones.
- * On a phone the toolbar has only icons, and the rare commands are always in the menu, so the buttons stay big enough for a finger
+ * The ones that the user has turned off are nowhere. On a phone the toolbar has only icons, and the rare commands are always in the menu, so the buttons stay big enough for a finger
  */
 export function startMoreMenu(): void {
     const toolbar = get('#toolbar');
@@ -39,7 +47,7 @@ export function startMoreMenu(): void {
         menu.style.maxHeight = '';
         const room = document.body.getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 6;
         if (menu.offsetHeight > room && toolbar.clientWidth >= 456) {
-            menu.style.setProperty('--menu-rows', String(Math.ceil(menu.querySelectorAll('button:not([hidden])').length / 2)));
+            menu.style.setProperty('--menu-rows', String(Math.ceil(menu.querySelectorAll(visible).length / 2)));
             menu.classList.add('wide');
         }
         menu.style.maxHeight = `${room}px`;
@@ -55,18 +63,21 @@ export function startMoreMenu(): void {
     const arrange = () => {
         setOpen(false);
         const items = customItems ?? getStandardItems();
-        const shown = items.filter(({ isShown }) => isShown).map(({ name }) => name);
-        const extra = customItems ? [...shown] : shown.filter((name) => !mainNames.includes(name));
+        const allowed = items.filter(({ isShown }) => isShown).map(({ name }) => name);
+        const shown = customItems || !phone.matches ? allowed : mainNames.slice();
+        const extra = shown.filter((name) => customItems || !mainNames.includes(name));
         const place = () => {
-            for (const { name } of items) {
+            for (const { name, isShown } of items) {
                 const command = getCommand(name);
+                command.toggleAttribute('data-off', !isShown);
                 if (shown.includes(name)) {
                     toolbar.insertBefore(command, button);
                 } else {
                     menu.append(command);
                 }
             }
-            button.hidden = !menu.querySelector('button:not([hidden])');
+            menu.append(...menu.querySelectorAll('[data-off]')); // the first one must be a visible one
+            button.hidden = !menu.querySelector(visible);
         };
         menu.classList.toggle('standard', !customItems);
         place();

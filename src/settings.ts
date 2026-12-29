@@ -1,6 +1,6 @@
 import { get } from './dialogs.ts';
 
-const names = ['general', 'editor', 'security', 'about'] as const;
+const names = ['general', 'editor', 'security', 'files', 'about'] as const;
 type SettingsTab = (typeof names)[number];
 
 const getTab = (name: SettingsTab) => get(`#${name}-tab`);
