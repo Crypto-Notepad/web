@@ -9,6 +9,7 @@
 * Any installed font can be used: Settings > Editor > Font > Other…
 * On Android a .cnp file can be opened with Share from another app
 * The status bar can be hidden
+* The status bar returns to Ready several seconds after saving
 * The status bar starts with Ready, then the name of the file
 * Open the last note at startup can always be turned on
 * Keep the note on this device: one setting instead of two similar ones

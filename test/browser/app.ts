@@ -1057,6 +1057,26 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }
         });
 
+        test('the status bar shows the progress of saving, the result, and then Ready again', async () => {
+            const page = await openApp();
+            await open(page, referenceEncrypt('text', password, null), password);
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            await page.evaluate(() => {
+                const state = document.querySelector('#state')!;
+                const shown: [string, number][] = (window as any).shown = [];
+                new MutationObserver(() => shown.push([state.textContent!, performance.now()])).observe(state, { childList: true });
+            });
+            await page.fill('#editor', 'changed');
+            await download(page, () => page.click('#save-button'));
+            const getShown = () => page.evaluate(() => (window as any).shown) as Promise<[string, number][]>;
+            await page.waitForFunction(() => (window as any).shown.some(([text]: [string]) => text === 'Saved to Downloads') && document.querySelector('#state')!.textContent === 'Ready');
+            const shown = (await getShown()).slice(-3);
+            assert.deepEqual(shown.map(([text]) => text), ['Encrypting…', 'Saved to Downloads', 'Ready']);
+            assert.ok(shown[1]![1] - shown[0]![1] >= 600, 'the progress can be read');
+            assert.ok(shown[2]![1] - shown[1]![1] >= 3500, 'the result can be read');
+            await close(page);
+        });
+
         test('the status bar can be hidden, but its messages are still shown', async () => {
             const page = await openApp();
             const getHeight = () => page.evaluate(() => document.querySelector('main')!.clientHeight);
