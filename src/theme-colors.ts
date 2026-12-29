@@ -153,7 +153,6 @@ export function getStyles(colors: Colors): Map<string, Record<string, string>> {
     const bar = { ...menu, '--button-hover': page['--button-hover']! };
     return new Map([
         [':root', page],
-        ['header', menu],
         ['#toolbar', menu],
         ['#more-menu', { ...page, '--button-hover': blend(colors.windowBack, colors.windowText, 0.12) }],
         ['#update-bar', bar],

@@ -14,13 +14,6 @@
     {{head}}
 </head>
 <body>
-    <header>
-        <img src="{{icon}}" width="24" height="24" alt="">
-        <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
-        <span class="tag">v{{version}}</span>
-        <span id="read-only-tag" class="tag" hidden>Read-Only</span>
-    </header>
-
     <div id="toolbar" role="toolbar" aria-label="Commands">
         <button type="button" id="new-button" title="New">{{New}}<span>New</span></button>
         <button type="button" id="open-button" title="Open (Ctrl+O)">{{Open}}<span>Open</span></button>
@@ -102,7 +95,9 @@
     </div>
 
     <footer role="status">
-        <strong id="state">Ready</strong>
+        <h1><span id="file-name">Unnamed.cnp</span><span id="changed-mark" hidden aria-label="not saved"> •</span></h1>
+        <span id="read-only-tag" hidden><span class="tag">Read-Only</span></span>
+        <span id="state">Ready</span>
         <span id="length">Length: 0</span>
         <span id="lines">Lines: 1</span>
         <span id="size" hidden></span>
@@ -447,6 +442,7 @@
             <h2 tabindex="-1" autofocus>{{Settings}}<span id="toolbar-title">Toolbar and status bar</span></h2>
             <h3>Status bar</h3>
             <div class="checks">
+                <label><input type="checkbox" id="show-name">File name</label>
                 <label><input type="checkbox" id="show-length">Length</label>
                 <label><input type="checkbox" id="show-size">File size</label>
                 <label><input type="checkbox" id="show-lines">Lines</label>

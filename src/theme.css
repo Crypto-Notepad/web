@@ -1,5 +1,5 @@
 /* Themes of the user. Every part of the page has its own background and text, theme.ts sets the colors on the parts */
-:root[data-custom-theme] :is(header, #toolbar, #update-bar, #password-bar, #find-panel, footer) {
+:root[data-custom-theme] :is(#toolbar, #update-bar, #password-bar, #find-panel, footer) {
     background: var(--panel);
     color: var(--text);
 }

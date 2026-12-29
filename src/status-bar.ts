@@ -14,7 +14,7 @@ export interface StatusInfo {
     modified: number | null;
 }
 
-const standard = 'length,lines,-size,-modified,-readonly,-wrap,-clipboard';
+const standard = 'name,length,lines,-size,-modified,-readonly,-wrap,-clipboard';
 const names = standard.split(',').map((name) => name.replace('-', ''));
 
 let shown = new Set<string>();
@@ -59,7 +59,7 @@ function showClipboard(): void {
 
 function show(): void {
     for (const name of names) {
-        if (name !== 'clipboard') {
+        if (name !== 'clipboard' && name !== 'name') {
             showItem(name, info && shown.has(name) ? getValue(name, info) : null);
         }
     }
@@ -76,10 +76,11 @@ export function startStatusBar(): void {
     const footer = document.querySelector('footer')!;
     new ResizeObserver(() => document.documentElement.style.setProperty('--footer', `${footer.offsetHeight}px`)).observe(footer);
     const read = () => {
-        shown = new Set(parseItems(load('status-bar') ?? standard, names).filter(({ isShown }) => isShown).map(({ name }) => name));
+        shown = new Set(parseItems(load('status-bar') ?? standard, names, (name) => name === 'name').filter(({ isShown }) => isShown).map(({ name }) => name));
         // More items than the standard ones don't fit in one line of a phone
-        footer.classList.toggle('long', names.slice(2).some((name) => shown.has(name)));
+        footer.classList.toggle('long', names.slice(3).some((name) => shown.has(name)));
         checkboxes.forEach((checkbox, i) => { checkbox.checked = shown.has(names[i]!); });
+        get('footer h1').hidden = !shown.has('name'); // it is written by main.ts, also for a locked note
         show();
         showClipboard();
     };

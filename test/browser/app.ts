@@ -640,7 +640,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const page = await openApp(server.url, { viewport: { width: 1000, height: 640 }, colorScheme: 'dark' });
             const other = await page.context().newPage();
             await other.goto(server.url);
-            const getColors = (target = page) => target.evaluate(() => ['header', '#toolbar', '#more-menu', '#editor', '#find-panel', 'footer', '#theme-dialog'].map((selector) => {
+            const getColors = (target = page) => target.evaluate(() => ['#toolbar', '#toolbar', '#more-menu', '#editor', '#find-panel', 'footer', '#theme-dialog'].map((selector) => {
                 const element = document.querySelector(selector === '#editor' ? 'main' : selector)!;
                 return [getComputedStyle(element).backgroundColor, getComputedStyle(document.querySelector(selector)!).color].map((color) => color === 'rgba(0, 0, 0, 0)' ? '' : color).join(' ');
             }));
@@ -1048,8 +1048,18 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
 
         test('the items of the status bar are selected', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
-            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > *')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
+            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > :not(h1, #read-only-tag)')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
             assert.deepEqual(await getStatus(), ['Ready', 'Length: 0', 'Lines: 1']);
+            await openToolbarSettings(page);
+            // The name of the file can be hidden too, and it is shown to those who selected the items before it was there
+            assert.equal(await page.isVisible('footer h1'), true);
+            await page.uncheck('#show-name');
+            assert.equal(await page.isVisible('footer h1'), false);
+            await page.reload();
+            assert.equal(await page.isVisible('footer h1'), false);
+            await page.evaluate(() => localStorage.setItem('crypto-notepad-status-bar', 'length,lines,-size'));
+            await page.reload();
+            assert.equal(await page.isVisible('footer h1'), true);
             await openToolbarSettings(page);
             await page.uncheck('#show-lines');
             await page.check('#show-size');
@@ -1096,7 +1106,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.evaluate(() => { localStorage.setItem('crypto-notepad-clipboard-clear', '10'); });
             await page.reload();
             await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => undefined } }); });
-            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > span')].filter((item) => item.offsetParent).map((item) => item.textContent!));
+            const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > span:not(#state, #read-only-tag)')].filter((item) => item.offsetParent).map((item) => item.textContent!));
             await openToolbarSettings(page);
             for (const name of ['readonly', 'wrap', 'clipboard']) {
                 assert.equal(await page.isChecked(`#show-${name}`), false);
@@ -2153,21 +2163,20 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }
         });
 
-        test('the whole version is shown in the title, and the name of a long file is shortened before it', async () => {
+        test('the name of a long file is shortened, and the mark of Read-Only fits after it', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
             await open(page, referenceEncrypt('text', password, null), password, 'A very long name of the file, that does not fit in the title of a phone at all.cnp');
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
             await useMenu(page, 'read-only-button');
             const title = await page.evaluate(() => {
-                const tags = [...document.querySelectorAll<HTMLElement>('header .tag')];
+                const tags = [...document.querySelectorAll<HTMLElement>('footer .tag')];
                 const name = document.querySelector<HTMLElement>('#file-name')!;
                 return {
                     tags: tags.map((tag) => tag.textContent), fits: tags.map((tag) => tag.scrollWidth <= tag.clientWidth && tag.getBoundingClientRect().right <= innerWidth && tag.getBoundingClientRect().height < 24),
                     nameWidth: name.getBoundingClientRect().width, nameIsShortened: name.scrollWidth > name.clientWidth, width: document.documentElement.scrollWidth
                 };
             });
-            assert.match(title.tags[0]!, /^v\d+\.\d+\.\d+(-[a-z0-9.]+)?$/);
-            assert.deepEqual([title.tags.slice(1), title.fits, title.nameIsShortened, title.width], [['Read-Only'], [true, true], true, 360]);
+            assert.deepEqual([title.tags, title.fits, title.nameIsShortened, title.width], [['Read-Only'], [true], true, 360]);
             assert.ok(title.nameWidth > 60, `${title.nameWidth}`);
             await close(page);
         });
@@ -2638,7 +2647,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
 
         /** The files of the next version: only the page is changed */
         function makeNextVersion(version: string) {
-            const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<span class="tag">)[^<]*/, '$1new version');
+            const page = readFileSync(new URL('index.html', dist), 'utf8').replace(/(<p id="version">).*?(?=<\/p>)/, '$1new version');
             const info = JSON.parse(readFileSync(new URL('version.json', dist), 'utf8'));
             info.files[0][1] = `sha256-${createHash('sha256').update(page).digest('base64')}`;
             return { page, info: JSON.stringify({ ...info, version, hash: 'next', changes: ['Something <b>new</b>'] }) };
@@ -2700,7 +2709,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }
             await page.waitForTimeout(1500);
             assert.equal(await page.isVisible('#update-bar'), false);
-            assert.notEqual(await page.textContent('.tag'), 'new version');
+            assert.notEqual(await page.textContent('#version'), 'new version');
             assert.deepEqual(website, []);
             // Browsers look for a new file of the offline mode by themselves, but nothing else is requested
             assert.deepEqual([...new Set(ownServer.requests)].filter((name) => name !== 'service-worker.js'), []);
@@ -2743,7 +2752,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await page.isVisible('#settings-dialog'), true, 'it returns to the settings');
             changes.set('index.html', next.page);
             await page.reload();
-            assert.notEqual(await page.textContent('.tag'), 'new version', 'the old version must stay');
+            assert.notEqual(await page.textContent('#version'), 'new version', 'the old version must stay');
 
             // Now it is checked automatically
             await page.click('#settings-button');
@@ -2779,7 +2788,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const saved = page.waitForEvent('download');
             await page.click('#new-password-dialog .primary');
             await saved;
-            await page.waitForFunction(() => document.querySelector('.tag')?.textContent === 'new version');
+            await page.waitForFunction(() => document.querySelector('#version')?.textContent === 'new version');
             await page.waitForSelector('#lock-panel'); // the same note after the update
             assert.equal(await page.textContent('#file-name'), 'before the update.cnp');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
