@@ -142,6 +142,10 @@
     accent-color: var(--accent);
 }
 
+#toolbar-dialog .checks:has(:disabled) {
+    opacity: 0.5;
+}
+
 #toolbar-items {
     margin: 6px 0 0;
     padding: 0;

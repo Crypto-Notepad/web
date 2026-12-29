@@ -1057,6 +1057,35 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }
         });
 
+        test('the status bar can be hidden, but its messages are still shown', async () => {
+            const page = await openApp();
+            const getHeight = () => page.evaluate(() => document.querySelector('main')!.clientHeight);
+            const height = await getHeight();
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            assert.equal(await page.isChecked('#show-status-bar'), true);
+            await page.uncheck('#show-status-bar');
+            assert.equal(await page.isDisabled('#show-length'), true);
+            await page.click('#toolbar-dialog .cancel');
+            await page.click('#settings-dialog .cancel');
+            assert.equal(await page.isVisible('footer'), false);
+            const hidden = await getHeight();
+            assert.ok(hidden > height);
+            await page.reload();
+            assert.equal(await page.isVisible('footer'), false, 'remembered');
+            await page.evaluate(() => { document.querySelector('#state')!.textContent = 'Not saved'; });
+            await page.waitForSelector('#state', { state: 'visible' });
+            assert.equal(await page.isVisible('#length'), false);
+            assert.equal(await getHeight(), hidden, 'the text does not move');
+            await page.waitForSelector('#state', { state: 'hidden' });
+            await page.click('#settings-button');
+            await page.click('#toolbar-edit');
+            await page.check('#show-status-bar');
+            assert.equal(await page.isVisible('#length'), true);
+            assert.equal(await getHeight(), height);
+            await close(page);
+        });
+
         test('the items of the status bar are selected', async () => {
             const page = await openApp(server.url, { viewport: { width: 360, height: 640 } });
             const getStatus = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('footer > :not(h1, #read-only-tag)')].filter((item) => item.offsetParent).map((item) => item.textContent!.replace(/^(Modified: ).+$/, '$1…').replace(',', '.')));
