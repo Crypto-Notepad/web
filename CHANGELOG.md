@@ -8,6 +8,7 @@
 * Replace works with the first click, before it only showed the match
 * The note stays open after an update, the password is not asked again
 * New themes: Paper, Midnight and Black
+* Without a selected theme the app is light or dark, as the device, there is no item for it
 * Any installed font can be used: Settings > Editor > Font > Other…
 * On Android a .cnp file can be opened with Share from another app
 * The status bar can be hidden

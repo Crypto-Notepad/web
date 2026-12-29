@@ -24,6 +24,7 @@ const minContrast = 3;
 const standard = ['system', 'light', 'dark', ...extraThemes.keys()];
 
 const darkDevice = matchMedia('(prefers-color-scheme: dark)');
+/** "system" is not in the list: it is Light or Dark, as on the device, until the user selects a theme */
 let selected = 'system';
 let themes: Theme[] = [];
 let select: HTMLSelectElement;
@@ -55,7 +56,7 @@ function apply(): void {
 function show(): void {
     apply();
     select.replaceChildren(...select.querySelectorAll('[data-standard]'), ...themes.map(({ name }) => new Option(name, name)));
-    select.value = selected;
+    select.value = selected === 'system' ? isDarkStandard() ? 'dark' : 'light' : selected;
     const colors = getColors();
     const custom = getCustom();
     const canChange = custom !== null || themes.length < maxThemes;

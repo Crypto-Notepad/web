@@ -351,7 +351,7 @@ export function testAutoLock(engine: BrowserType): void {
             await page.click('#reset-settings');
             await page.click('#message-dialog .primary');
             await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#lock-idle')!.value === '0');
-            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#theme-select, #lock-idle, #lock-hidden, #clipboard-clear')].map((select) => select.value)), ['system', '0', 'off', '0']);
+            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('#theme-select, #lock-idle, #lock-hidden, #clipboard-clear')].map((select) => select.value)), ['light', '0', 'off', '0']);
             assert.equal(await page.isChecked('#check-updates'), false);
             assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
             // Only the answer about the updates stays, so the question of the first start is not asked again
