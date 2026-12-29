@@ -568,6 +568,38 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
         });
 
+        test('an empty note on a phone has a large button that opens a file', async () => {
+            const page = await openApp(server.url, { viewport: { width: 393, height: 700 }, hasTouch: true, isMobile: engine.name() !== 'firefox' });
+            const isShown = () => page.isVisible('#open-empty-button');
+            assert.equal(await isShown(), true);
+            // Any other place of the text starts typing
+            await page.tap('#editor', { position: { x: 60, y: 60 } });
+            assert.equal(await page.evaluate(() => document.activeElement?.id), 'editor');
+            assert.equal(await isShown(), false);
+            await page.keyboard.type('a');
+            await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+            assert.equal(await isShown(), false, 'the note is not empty');
+            await page.fill('#editor', '');
+            await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+            assert.equal(await isShown(), true);
+            const chooser = page.waitForEvent('filechooser');
+            await page.tap('#open-empty-button');
+            await (await chooser).setFiles(toFile('note.cnp', readSample('v2.0.0.cnp')));
+            await page.fill('#open-dialog [name=password]', samplePassword);
+            await page.click('#open-dialog .primary');
+            await page.waitForSelector('#open-dialog', { state: 'hidden' });
+            assert.equal(await getText(page), sampleText);
+            assert.equal(await isShown(), false);
+            await page.click('#lock-button');
+            await page.waitForSelector('#lock-panel:not([hidden])');
+            assert.equal(await isShown(), false);
+            await close(page);
+
+            const computer = await openApp(server.url);
+            assert.equal(await computer.isVisible('#open-empty-button'), false, 'a computer stays as it was');
+            await close(computer);
+        });
+
         test('one HTML file works from the disk', async () => {
             const page = await openApp(new URL('crypto-notepad.html', dist).href);
             await open(page, readSample('v2.0.0.cnp'), samplePassword);
@@ -1945,14 +1977,15 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
         });
 
         test('keeps iPhone from enlarging the page for small text, but not a page that is enlarged by the user', async () => {
+            const aside = { position: { x: 60, y: 60 } }; // there is a button in the middle of an empty note
             const getViewport = (page: Page) => page.getAttribute('meta[name=viewport]', 'content');
             const normal = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
             const page = await openApp(server.url, { userAgent: iPhone, hasTouch: true, viewport: { width: 393, height: 700 } });
             assert.equal(await getViewport(page), normal);
-            await page.click('#editor');
+            await page.click('#editor', aside);
             assert.equal(await getViewport(page), normal, 'the text is 16 px');
             await setEditor(page, { size: 12 });
-            await page.click('#editor');
+            await page.click('#editor', aside);
             assert.equal(await getViewport(page), normal + ', maximum-scale=1');
             await page.evaluate(() => (document.activeElement as HTMLElement).blur());
             assert.equal(await getViewport(page), normal);
@@ -1964,7 +1997,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await close(page);
             const other = await openApp(server.url, { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36', hasTouch: true, viewport: { width: 393, height: 700 } });
             await setEditor(other, { size: 12 });
-            await other.click('#editor');
+            await other.click('#editor', aside);
             assert.equal(await getViewport(other), normal, 'only iPhone does it');
             await close(other);
         });
