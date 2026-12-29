@@ -9,7 +9,7 @@
 }
 
 /* The fields and the buttons have the colors of the windows, also in the search panel */
-:root[data-custom-theme] #find-panel :is(input[type="text"], button:not(#find-close, .find-toggle)) {
+:root[data-custom-theme] #find-panel :is(input[type="text"], .replace-buttons button) {
     color: var(--field-text);
 }
 

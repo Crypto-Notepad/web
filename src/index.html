@@ -75,22 +75,22 @@
     </main>
 
     <div id="find-panel" role="search" aria-label="Find and replace" hidden>
-        <div class="find-row">
-            <button type="button" id="replace-toggle" class="find-toggle" title="Replace (Ctrl+H)" aria-label="Replace" aria-expanded="false">▸</button>
-            <input type="text" id="find-input" placeholder="Find" aria-label="Find" enterkeyhint="search" {{private}}>
-            <button type="button" id="find-previous" title="Find previous (Shift+F3)" aria-label="Find previous">Prev</button>
-            <button type="button" id="find-next" title="Find next (F3)" aria-label="Find next">Next</button>
-            <button type="button" id="find-close" title="Close (Esc)" aria-label="Close">✕</button>
-        </div>
-        <div class="find-row" id="replace-row" hidden>
-            <input type="text" id="replace-input" placeholder="Replace with" aria-label="Replace with" enterkeyhint="done" {{private}}>
-            <button type="button" id="replace-button">Replace</button>
-            <button type="button" id="replace-all-button">Replace All</button>
-        </div>
-        <div class="find-row find-options">
-            <label class="check"><input type="checkbox" id="find-case"><span>Case sensitive</span></label>
-            <label class="check"><input type="checkbox" id="find-word"><span>Whole word</span></label>
+        <input type="text" id="find-input" placeholder="Find" aria-label="Find" enterkeyhint="search" {{private}}>
+        <button type="button" id="find-previous" class="find-arrow" title="Find previous (Shift+F3)" aria-label="Find previous"></button>
+        <button type="button" id="find-next" class="find-arrow" title="Find next (F3)" aria-label="Find next"></button>
+        <button type="button" id="find-close" title="Close (Esc)" aria-label="Close">✕</button>
+        <div class="find-options">
+            <button type="button" id="replace-toggle" title="Replace (Ctrl+H)" aria-label="Replace" aria-expanded="false"><span>Replace</span></button>
+            <label class="find-option" id="find-case-option" title="Case sensitive"><input type="checkbox" id="find-case" aria-label="Case sensitive"><span>Aa</span></label>
+            <label class="find-option" id="find-word-option" title="Whole word"><input type="checkbox" id="find-word" aria-label="Whole word"><span class="whole-word">ab</span></label>
             <span id="find-status" role="status"></span>
+        </div>
+        <div id="replace-row" hidden>
+            <input type="text" id="replace-input" placeholder="Replace with" aria-label="Replace with" enterkeyhint="done" {{private}}>
+            <span class="replace-buttons">
+                <button type="button" id="replace-button">Replace</button>
+                <button type="button" id="replace-all-button" aria-label="Replace all">All</button>
+            </span>
         </div>
     </div>
 

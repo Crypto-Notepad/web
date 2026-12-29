@@ -275,91 +275,154 @@ main {
     }
 }
 
-/* Find and replace */
+/* Find and replace. On a phone: the field with the arrows, the options under it, then the replacement */
 #find-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px 6px;
-}
-
-.find-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr repeat(3, 40px);
+    gap: 6px 4px;
     align-items: center;
-    gap: 4px;
+    padding: 6px 8px;
 }
 
-.find-row input[type="text"] {
-    flex: 1;
+#find-panel input[type="text"] {
+    width: 100%;
     min-width: 0;
     height: 36px;
-    padding: 0 8px;
+    padding: 0 10px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--field);
     font-size: 16px; /* iPhone enlarges the page if it is smaller */
 }
 
-.find-row input[type="text"]:focus {
+#find-panel input[type="text"]:focus {
     border-color: var(--accent);
     outline: 1px solid var(--accent);
     outline-offset: 0;
 }
 
-.find-row button {
+#find-panel button,
+.find-option {
+    display: flex;
     flex: none;
-    min-width: 36px;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
     height: 36px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--button);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
     font-size: 14px;
 }
 
-.find-row .find-toggle {
-    font-size: 16px;
-}
-
-.find-row button:disabled,
-.find-row input:disabled {
+#find-panel :disabled {
     opacity: 0.5;
 }
 
-.find-row #find-close,
-.find-row .find-toggle {
-    border-color: transparent;
-    background: none;
-}
-
-.find-toggle.on {
-    transform: rotate(90deg);
-}
-
+.find-options,
 #replace-row {
-    padding-left: 40px; /* under the field, not under the button */
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 4px;
 }
 
 .find-options {
-    font-size: 14px;
+    margin: -2px 0;
 }
 
-.find-options .check {
-    gap: 6px;
-    min-height: 32px;
-    margin: 0 6px 0 0;
+#find-panel #find-close {
+    font-size: 18px;
 }
 
-.find-options .check input {
-    width: 18px;
-    height: 18px;
+/* The arrows are drawn as the one of the settings */
+.find-arrow::before,
+#replace-toggle::before {
+    width: 9px;
+    height: 9px;
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    content: "";
+}
+
+#find-previous::before {
+    margin-top: 5px;
+    transform: rotate(-135deg);
+}
+
+#find-next::before {
+    margin-top: -5px;
+    transform: rotate(45deg);
+}
+
+#replace-toggle {
+    gap: 8px;
+}
+
+#find-panel #replace-toggle {
+    padding: 0 10px 0 6px;
+}
+
+#replace-toggle::before {
+    width: 7px;
+    height: 7px;
+    transform: rotate(-45deg);
+}
+
+#replace-toggle.on::before {
+    margin-top: -4px;
+    transform: rotate(45deg);
+}
+
+.find-option {
+    position: relative;
+    color: var(--soft);
+    font-weight: 600;
+}
+
+/* It is over the letters, so the whole button is the switch */
+.find-option input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.find-option:has(:checked) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: inherit;
+}
+
+.find-option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+}
+
+.whole-word {
+    position: relative;
+}
+
+.whole-word::after {
+    position: absolute;
+    inset: auto -3px -2px;
+    height: 4px;
+    border: solid currentcolor;
+    border-width: 0 1.5px 1.5px;
+    content: "";
 }
 
 #find-status {
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    padding: 0 4px;
     color: var(--soft);
+    font-size: 14px;
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -369,9 +432,109 @@ main {
     color: var(--error);
 }
 
+#replace-row input {
+    flex: 1;
+}
+
+.replace-buttons {
+    display: flex;
+    gap: 4px;
+}
+
+#find-panel .replace-buttons button {
+    padding: 0 12px;
+    border-color: var(--line);
+    background: var(--button);
+}
+
 @media (hover: hover) {
-    .find-row button:hover:enabled {
+    #find-panel button:hover:enabled,
+    .find-option:not(:has(:checked)):hover {
         background: var(--button-hover);
+    }
+}
+
+/* One line: everything is next to the field, and the replacement is exactly under it */
+@media (min-width: 641px) {
+    #find-panel {
+        grid-template-columns: 36px minmax(0, 420px) repeat(4, 36px) minmax(150px, 1fr) 36px;
+    }
+
+    .find-options,
+    #replace-row:not([hidden]) {
+        display: contents;
+    }
+
+    #find-panel > *,
+    .find-options > * {
+        grid-row: 1;
+    }
+
+    #find-panel button,
+    .find-option {
+        min-width: 36px;
+    }
+
+    #replace-toggle span {
+        display: none;
+    }
+
+    #find-panel #replace-toggle {
+        grid-column: 1;
+        padding: 0;
+    }
+
+    #find-input {
+        grid-column: 2;
+    }
+
+    #find-case-option {
+        grid-column: 3;
+    }
+
+    #find-word-option {
+        grid-column: 4;
+    }
+
+    #find-previous {
+        grid-column: 5;
+    }
+
+    #find-next {
+        grid-column: 6;
+    }
+
+    #find-status {
+        grid-column: 7;
+        text-align: left;
+    }
+
+    #find-close {
+        grid-column: 8;
+    }
+
+    #replace-input {
+        grid-row: 2;
+        grid-column: 2;
+    }
+
+    .replace-buttons {
+        grid-row: 2;
+        grid-column: 3 / -1;
+    }
+}
+
+/* With a mouse nothing has to be large */
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+    #find-panel input[type="text"],
+    #find-panel button,
+    .find-option {
+        height: 32px;
+        font-size: 14px;
+    }
+
+    #find-panel #find-close {
+        font-size: 14px;
     }
 }
 

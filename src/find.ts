@@ -71,9 +71,9 @@ export function startFind(editorGetter: () => HTMLTextAreaElement): void {
     get('#replace-button').addEventListener('click', replaceOne);
     get('#replace-all-button').addEventListener('click', replaceEverything);
     get('#replace-toggle').addEventListener('click', () => setReplaceShown(!isReplaceShown()));
-    // The buttons must not take the focus, otherwise the keyboard of a phone is closed
+    // The buttons and the options must not take the focus, otherwise the keyboard of a phone is closed
     panel.addEventListener('mousedown', (event) => {
-        if (event.target instanceof HTMLElement && event.target.closest('button')) {
+        if (event.target instanceof HTMLElement && event.target.closest('button, label')) {
             event.preventDefault();
         }
     });
