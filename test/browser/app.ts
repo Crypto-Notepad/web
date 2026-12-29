@@ -3080,11 +3080,17 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#new-password-dialog .primary');
             await saved;
             await page.waitForFunction(() => document.querySelector('#version')?.textContent === 'new version');
-            await page.waitForSelector('#lock-panel'); // the same note after the update
+            // The same note is open after the update, and only once
+            await page.waitForFunction((text) => document.querySelector<HTMLTextAreaElement>('#editor')!.value === text, text);
+            assert.equal(await page.isVisible('#lock-panel'), false);
+            assert.equal(await page.inputValue('#lock-panel [name=password]'), '');
+            assert.ok(!(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).includes(password), 'the password is not in the storage');
             assert.equal(await page.textContent('#file-name'), 'before the update.cnp');
             assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ['crypto-notepad-next', 'crypto-notepad-state']);
             await page.reload();
+            await page.waitForSelector('#lock-panel');
             await page.waitForTimeout(300);
+            assert.equal(await page.isVisible('#lock-panel'), true, 'a usual reload needs the password');
             assert.equal(await page.isVisible('#update-bar'), false, 'no more than once a day');
 
             // The original app is newer than this copy
@@ -3107,6 +3113,52 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await getText(page), sampleText);
             await page.context().close();
             problems.length = 0;
+        });
+
+        test('after an update the note is opened with its key file and unsaved changes, but a locked note stays locked', async () => {
+            for (const isLocked of [false, true]) {
+                const changes = new Map<string, string>();
+                const ownServer = await startServer(changes);
+                ownServers.push(ownServer);
+                const page = await openApp(ownServer.url);
+                await waitForWorker(page);
+                await page.reload();
+                await select(page, '#open-button', toFile('with key.cnp', readSample('v2.0.0 key file.cnp')));
+                await select(page, '#open-dialog .select-key-file', toFile('key.bin', readSample('v2.0.0 key file.bin')));
+                await page.fill('#open-dialog [name=password]', samplePassword);
+                await page.click('#open-dialog .primary');
+                await page.waitForSelector('#open-dialog', { state: 'hidden' });
+                await page.fill('#editor', 'changed text');
+                if (isLocked) {
+                    await page.click('#lock-button');
+                    await page.waitForSelector('#lock-panel');
+                }
+                const next = makeNextVersion('99.0.0');
+                changes.set('version.json', next.info);
+                changes.set('index.html', next.page);
+                await page.click('#settings-button');
+                await openSection(page, 'about');
+                await page.click('#check-button');
+                await waitForUpdateState(page, 'Version 99.0.0 is available.');
+                await page.click('#install-button');
+                if (!isLocked) {
+                    await page.click('#message-dialog button:nth-child(2)'); // without saving
+                }
+                await page.waitForFunction(() => document.querySelector('#version')?.textContent === 'new version');
+                if (isLocked) {
+                    await page.waitForSelector('#lock-panel');
+                    await page.waitForTimeout(500);
+                    assert.equal(await page.isVisible('#lock-panel'), true);
+                    assert.equal(await page.inputValue('#editor'), '');
+                } else {
+                    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#editor')!.value === 'changed text');
+                    assert.equal(await page.isVisible('#lock-panel'), false);
+                    assert.equal(await isChanged(page), true);
+                }
+                ownServer.close();
+                await page.context().close();
+                problems.length = 0;
+            }
         });
 
         test('asks about checking for updates once', async () => {

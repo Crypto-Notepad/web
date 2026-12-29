@@ -47,6 +47,29 @@ async function receiveShared(request) {
     return Response.redirect(new URL('./?action=share', scope), 303);
 }
 
+// The passwords of the notes that are opened again after an update. Only in the memory, for one answer or 15 seconds
+const secrets = new Map();
+
+function keepSecret(id, secret) {
+    // The browser doesn't stop the service worker while the promise is waiting
+    return new Promise((resolve) => {
+        const remove = () => {
+            clearTimeout(timer);
+            secrets.delete(id);
+            resolve();
+        };
+        const timer = setTimeout(remove, 15000);
+        secrets.get(id)?.remove();
+        secrets.set(id, { secret, remove });
+    });
+}
+
+function takeSecret(id) {
+    const kept = secrets.get(id);
+    kept?.remove();
+    return kept?.secret ?? null;
+}
+
 async function deleteOldCaches() {
     const current = await getCurrentCache();
     const names = await caches.keys();
@@ -83,6 +106,15 @@ addEventListener('message', (event) => {
         return;
     }
     const [port] = event.ports;
+    if (port && event.data?.command === 'keepSecret') {
+        event.waitUntil(keepSecret(event.data.id, event.data.secret));
+        port.postMessage({ result: true });
+        return;
+    }
+    if (port && event.data?.command === 'takeSecret') {
+        port.postMessage({ result: takeSecret(event.data.id) });
+        return;
+    }
     const command = Object.hasOwn(commands, event.data) ? commands[event.data] : null;
     if (port && command) {
         event.waitUntil(command().then((result) => port.postMessage({ result }), (error) => port.postMessage({ error: error.message })));
