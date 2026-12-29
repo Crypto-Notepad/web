@@ -85,6 +85,7 @@ const lockPanel = new PasswordForm(get<HTMLFormElement>('#lock-panel'));
 const buttons = {
     new: get<HTMLButtonElement>('#new-button'),
     open: get<HTMLButtonElement>('#open-button'),
+    openEmpty: get<HTMLButtonElement>('#open-empty-button'),
     save: get<HTMLButtonElement>('#save-button'),
     saveAs: get<HTMLButtonElement>('#save-as-button'),
     saveClose: get<HTMLButtonElement>('#save-close-button'),
@@ -792,6 +793,7 @@ function addEventListeners(): void {
     const open = () => runCommand('Unable to open the file:', () => openNote(pickFile));
     buttons.new.addEventListener('click', () => runCommand('Unable to create a note:', newNote));
     buttons.open.addEventListener('click', open);
+    buttons.openEmpty.addEventListener('click', open);
     buttons.save.addEventListener('click', () => save_(false));
     buttons.saveAs.addEventListener('click', () => save_(true));
     buttons.saveClose.addEventListener('click', () => runCommand('Unable to save the file:', saveAndClose));

@@ -272,6 +272,40 @@ main {
     opacity: 1;
 }
 
+/* A large button in the middle of an empty note, only for fingers. After a tap in any other place the text has the focus, and the button is gone */
+#open-empty-button {
+    position: absolute;
+    inset: 0;
+    display: none;
+    width: 128px;
+    height: 128px;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    background: none;
+    opacity: 0.4;
+    animation: appear 0.2s 0.15s backwards; /* not seen if a locked note is shown at startup */
+}
+
+#open-empty-button svg {
+    width: 88px;
+    height: 88px;
+}
+
+@media (pointer: coarse) and (min-height: 320px) {
+    #editor:placeholder-shown:not(:focus, [hidden]) ~ #open-empty-button {
+        display: grid;
+        place-items: center;
+    }
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}
+
 /* Find and replace */
 #find-panel {
     display: flex;

@@ -3,6 +3,7 @@
 ## Unreleased
 
 * The first stable version
+* On a phone a file can be opened with a large icon in the middle of an empty note
 * If saving is interrupted, for example on Android, the note can be restored
 * More commands for the toolbar: Cut, Copy, Paste, Select All, Word Wrap and others
 * Tab width, left padding, and opening links in the text with Ctrl+Click
