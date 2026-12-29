@@ -6,7 +6,7 @@
 
     background: var(--field);
     width: min(720px, calc(100% - 24px));
-    height: 500px;
+    height: 570px; /* the highest section fits without scrolling, also with the larger fonts of other systems */
     padding: 0;
     border-radius: 12px;
     overflow: hidden;
@@ -152,7 +152,7 @@
 .panels > div {
     grid-area: 1 / 1;
     min-width: 0;
-    padding: 2px 20px 4px;
+    padding: 2px 20px 12px;
     overflow: hidden auto;
     overscroll-behavior: contain;
     visibility: hidden;
@@ -164,6 +164,10 @@
 
 .panels section {
     margin-bottom: 16px;
+}
+
+.panels section:last-child {
+    margin-bottom: 0;
 }
 
 /* Some browsers support none of the settings of a group */
