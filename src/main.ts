@@ -132,8 +132,23 @@ function isChanged(): boolean {
     return locked ? locked.isChanged : editor.value !== note.savedText;
 }
 
+let stateTimer = 0;
+let progressEnd = 0;
+
+/** Shows what the app does. The saving is so fast that its progress could not be read, so the result is shown a little later, but nothing waits for it */
 function setState(text: string): void {
+    clearTimeout(stateTimer);
+    const isResult = /^(Saved|Exported|Password changed|File deleted|Clipboard cleared)/.test(text);
+    const rest = progressEnd - Date.now();
+    if (rest > 0 && (isResult || text === 'Saving…')) {
+        stateTimer = window.setTimeout(setState, rest, text);
+        return;
+    }
+    progressEnd = text === 'Encrypting…' ? Date.now() + 700 : 0;
     get('#state').textContent = text;
+    if (isResult) { // warnings and states such as Locked stay
+        stateTimer = window.setTimeout(setState, 4000, 'Ready');
+    }
 }
 
 /** Shows the current state of the note */
