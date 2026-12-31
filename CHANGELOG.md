@@ -4,6 +4,7 @@
 
 * Error messages end with a period instead of a colon before the reason
 * On a Mac the names of the buttons show the right keys: Cmd instead of Ctrl
+* The check for updates and the update stop with a message if there is no answer
 
 ## 1.1.1 (2026-12-29)
 
