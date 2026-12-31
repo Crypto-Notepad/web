@@ -29,12 +29,30 @@ const hotkeys: Record<string, string | (() => void)> = {
     }
 };
 
-/** An installed app has its own window without tabs, so the keys are free there. In a tab nothing is changed */
-export function startHotkeys(): void {
-    if (!getDevice().isInstalled) {
-        return;
+/** These commands have other keys on a Mac, the system or the browser uses the usual ones */
+const macKeys: Record<string, string> = { 'Ctrl+Y': 'Cmd+Shift+Z', 'Ctrl+H': 'Cmd+Option+F' };
+
+function showMacKeys(): void {
+    for (const button of document.querySelectorAll<HTMLElement>('button[title]')) {
+        button.title = button.title.replace(/\((?:Ctrl|Alt)\+(?:Shift\+)?\w\)$/, (text) => {
+            const keys = text.slice(1, -1);
+            return `(${macKeys[keys] ?? keys.replace('Ctrl', 'Cmd').replace('Alt', 'Option')})`;
+        });
     }
+}
+
+export function startHotkeys(): void {
     const isMac = navigator.platform.startsWith('Mac');
+    if (getDevice().isInstalled) {
+        startInstalledHotkeys(isMac);
+    }
+    if (isMac) {
+        showMacKeys();
+    }
+}
+
+/** An installed app has its own window without tabs, so the keys are free there */
+function startInstalledHotkeys(isMac: boolean): void {
     if (isMac) {
         delete hotkeys['Ctrl+W']; // Cmd+W closes a window in every app
     }

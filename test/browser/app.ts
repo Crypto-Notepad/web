@@ -2218,7 +2218,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
             await page.reload();
             const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
-            assert.equal(await page.getAttribute('#lock-button', 'title'), 'Lock (Ctrl+L)');
+            assert.equal(await page.getAttribute('#lock-button', 'title'), isMac ? 'Lock (Cmd+L)' : 'Lock (Ctrl+L)');
             await open(page, referenceEncrypt('text', password, null), password);
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
             await page.focus('#editor');
@@ -2254,6 +2254,30 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.keyboard.press('ControlOrMeta+n');
             await page.waitForFunction(() => document.querySelector('#file-name')!.textContent === 'Unnamed.cnp');
             await close(page);
+        });
+
+        test('the names of the keys match the system', async () => {
+            for (const isMac of [true, false]) {
+                for (const isInstalled of [false, true]) {
+                    const page = await openApp();
+                    await page.addInitScript(([platform, standalone]) => {
+                        Object.defineProperty(navigator, 'platform', { value: platform });
+                        Object.defineProperty(navigator, 'standalone', { value: standalone });
+                    }, [isMac ? 'MacIntel' : 'Win32', isInstalled] as const);
+                    await page.reload();
+                    const titles = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('button[title]')].map((button) => [button.id, button.title])));
+                    const installed = isInstalled ? (keys: string) => ` (${keys})` : () => '';
+                    assert.equal(titles['save-button'], isMac ? 'Save (Cmd+S)' : 'Save (Ctrl+S)');
+                    assert.equal(titles['save-as-button'], isMac ? 'Save As (Cmd+Shift+S)' : 'Save As (Ctrl+Shift+S)');
+                    assert.equal(titles['redo-button'], isMac ? 'Redo (Cmd+Shift+Z)' : 'Redo (Ctrl+Y)');
+                    assert.equal(titles['replace-toggle'], isMac ? 'Replace (Cmd+Option+F)' : 'Replace (Ctrl+H)');
+                    assert.equal(titles['lock-button'], `Lock${installed(isMac ? 'Cmd+L' : 'Ctrl+L')}`);
+                    assert.equal(titles['word-wrap-button'], `Word Wrap${isMac ? '' : installed('Ctrl+W')}`);
+                    assert.equal(titles['save-close-button']!.endsWith(installed(isMac ? 'Option+Shift+S' : 'Alt+Shift+S')), true, titles['save-close-button']);
+                    assert.equal(Object.values(titles).some((title) => title.includes(isMac ? 'Ctrl' : 'Cmd')), false);
+                    await page.context().close();
+                }
+            }
         });
 
         test('tab width, left padding and opening links', async () => {
