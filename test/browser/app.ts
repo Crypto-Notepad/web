@@ -2280,6 +2280,45 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             }
         });
 
+        test('the strength of a new password and Caps Lock are shown', async () => {
+            const page = await openApp();
+            await page.fill('#editor', 'text');
+            await page.click('#save-button');
+            const dialog = '#new-password-dialog';
+            const getHint = async () => (await page.isVisible(`${dialog} .password-hint`)) ? page.innerText(`${dialog} .password-hint`) : null;
+            assert.equal(await getHint(), null);
+            for (const [text, level] of [['Password1!', 'weak'], ['kT9#vQ2xLm', 'medium'], ['kT9#vQ2xLm7&Rw', 'strong']] as const) {
+                await page.fill(`${dialog} [name=password]`, text);
+                assert.equal(await getHint(), `Strength: ${level}`);
+            }
+            const press = (name: string, isOn: boolean) => page.dispatchEvent(`${dialog} [name=${name}]`, 'keyup', { key: 'CapsLock', modifierCapsLock: isOn, bubbles: true });
+            await press('confirmation', true);
+            assert.match((await getHint())!, /^Strength: strong\s*Caps Lock is on$/);
+            await press('confirmation', false);
+            assert.equal(await getHint(), 'Strength: strong');
+            await press('name', true);
+            assert.equal(await getHint(), 'Strength: strong', 'only for passwords');
+            await press('password', true);
+            await page.click(`${dialog} .cancel`);
+            await page.click('#save-button');
+            assert.equal(await getHint(), null, 'nothing is left of the last password');
+            await page.click(`${dialog} .generate-password`);
+            await page.click('#generator-use');
+            await page.waitForSelector(`${dialog} .password-hint .strong`);
+            assert.equal(await getHint(), 'Strength: very strong');
+            await page.click(`${dialog} .cancel`);
+
+            // The strength is only for a new password
+            await page.context().close();
+            const other = await openApp();
+            await select(other, '#open-button', toFile('note.cnp', referenceEncrypt('text', password, null)));
+            await other.fill('#open-dialog [name=password]', 'a');
+            assert.equal(await other.isVisible('#open-dialog .password-hint'), false);
+            await other.dispatchEvent('#open-dialog [name=password]', 'keydown', { key: 'A', modifierCapsLock: true, bubbles: true });
+            assert.equal(await other.innerText('#open-dialog .password-hint'), 'Caps Lock is on');
+            await close(other);
+        });
+
         test('tab width, left padding and opening links', async () => {
             const page = await openApp();
             await page.evaluate(() => { const state = window as any; state.opened = []; window.open = (...parameters: unknown[]) => { state.opened.push(parameters); return null; }; });

@@ -820,6 +820,20 @@ fieldset {
     color: var(--soft);
 }
 
+.password-hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.password-hint:not(:has(:not(:empty))) {
+    display: none;
+}
+
 .error {
     color: var(--error);
 }

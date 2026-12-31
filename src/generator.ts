@@ -3,7 +3,7 @@ import { get } from './dialogs.ts';
 import { defaultSettings, describeStrength, generateList, getError, getStrength, limits, maxSeparatorLength, parseSettings } from './passwords.ts';
 import { registerSettings } from './settings-store.ts';
 import { load, save } from './storage.ts';
-import wordsText from './words.txt';
+import { getWords } from './words.ts';
 
 // Found when the app starts, not when the file is loaded, because the page can be replaced with a message
 let dialog: HTMLDialogElement;
@@ -12,7 +12,6 @@ let list: HTMLElement;
 let useButton: HTMLButtonElement;
 let actionButtons: HTMLButtonElement[];
 
-let words: string[] | null = null;
 let settings = defaultSettings;
 /** They are only in the list of the window, and are removed when it is closed */
 let passwords: string[] = [];
@@ -20,7 +19,6 @@ let selected = 0;
 let answer: string | null = null;
 let copiedTimer = 0;
 
-const getWords = () => words ??= wordsText.split(/\r?\n/).filter(Boolean);
 const field = (name: string) => get<HTMLInputElement>(`[name="${name}"]`, form);
 
 /**
@@ -133,6 +131,7 @@ async function fillPasswords(button: HTMLElement): Promise<void> {
     for (const name of ['password', 'confirmation']) {
         passwordForm.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value = password;
     }
+    passwordForm.querySelector('input[name="password"]')!.dispatchEvent(new Event('input', { bubbles: true })); // its strength
     // The user must see what is chosen
     const eye = passwordForm.querySelector<HTMLElement>('.eye');
     if (eye && !eye.classList.contains('on')) {
