@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 (2026-12-31)
 
 * Error messages end with a period instead of a colon before the reason
 * On a Mac the names of the buttons show the right keys: Cmd instead of Ctrl
