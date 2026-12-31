@@ -2,6 +2,7 @@ import { pickAnyFile, pickKeyFile } from './files.ts';
 import { type KeyFile, readKeyFile } from './key-file.ts';
 import { getKeptKeyFile, isKeyFileKept, keepKeyFile, type KeptKeyFile } from './key-file-memory.ts';
 import { duringSystemDialog } from './system-dialog.ts';
+import { startPasswordHint } from './password-hint.ts';
 
 export function get<Type extends HTMLElement = HTMLElement>(selector: string, parent: ParentNode = document): Type {
     const element = parent.querySelector<Type>(selector);
@@ -19,6 +20,7 @@ export function getErrorText(error: unknown): string {
 export class PasswordForm {
     readonly form: HTMLFormElement;
     private readonly keyFileInput: HTMLInputElement | null;
+    private readonly resetHint: () => void;
     private selectedKeyFile: KeyFile | null = null;
     /** It is shown as selected, but it is read only when the user presses the button, because the browser can ask about the access */
     private keptKeyFile: KeptKeyFile | null = null;
@@ -26,6 +28,7 @@ export class PasswordForm {
     constructor(form: HTMLFormElement) {
         this.form = form;
         this.keyFileInput = form.querySelector('.key-file input');
+        this.resetHint = startPasswordHint(form);
         const eyeButton = form.querySelector('.eye');
         eyeButton?.addEventListener('click', () => this.showPasswords(!eyeButton.classList.contains('on')));
         if (this.keyFileInput) {
@@ -122,6 +125,7 @@ export class PasswordForm {
     clear(): void {
         this.showPasswords(false);
         this.form.reset();
+        this.resetHint();
         this.keyFile = null;
         this.showError('');
     }

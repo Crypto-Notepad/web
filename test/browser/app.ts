@@ -437,7 +437,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             ] as const) {
                 await selectText(page, name, content);
                 assert.match(await messageText(page), message, name);
-                assert.match(await messageText(page), /^Unable to open the file:/);
+                assert.match(await messageText(page), /^Unable to open the file\./);
                 await page.click('#message-dialog .primary');
                 await page.waitForSelector('#message-dialog', { state: 'hidden' });
                 assert.equal(await getText(page), text, 'there is no question about the changes, and the text stays');
@@ -2218,7 +2218,7 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
             await page.reload();
             const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
-            assert.equal(await page.getAttribute('#lock-button', 'title'), 'Lock (Ctrl+L)');
+            assert.equal(await page.getAttribute('#lock-button', 'title'), isMac ? 'Lock (Cmd+L)' : 'Lock (Ctrl+L)');
             await open(page, referenceEncrypt('text', password, null), password);
             await page.waitForSelector('#open-dialog', { state: 'hidden' });
             await page.focus('#editor');
@@ -2254,6 +2254,69 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.keyboard.press('ControlOrMeta+n');
             await page.waitForFunction(() => document.querySelector('#file-name')!.textContent === 'Unnamed.cnp');
             await close(page);
+        });
+
+        test('the names of the keys match the system', async () => {
+            for (const isMac of [true, false]) {
+                for (const isInstalled of [false, true]) {
+                    const page = await openApp();
+                    await page.addInitScript(([platform, standalone]) => {
+                        Object.defineProperty(navigator, 'platform', { value: platform });
+                        Object.defineProperty(navigator, 'standalone', { value: standalone });
+                    }, [isMac ? 'MacIntel' : 'Win32', isInstalled] as const);
+                    await page.reload();
+                    const titles = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('button[title]')].map((button) => [button.id, button.title])));
+                    const installed = isInstalled ? (keys: string) => ` (${keys})` : () => '';
+                    assert.equal(titles['save-button'], isMac ? 'Save (Cmd+S)' : 'Save (Ctrl+S)');
+                    assert.equal(titles['save-as-button'], isMac ? 'Save As (Cmd+Shift+S)' : 'Save As (Ctrl+Shift+S)');
+                    assert.equal(titles['redo-button'], isMac ? 'Redo (Cmd+Shift+Z)' : 'Redo (Ctrl+Y)');
+                    assert.equal(titles['replace-toggle'], isMac ? 'Replace (Cmd+Option+F)' : 'Replace (Ctrl+H)');
+                    assert.equal(titles['lock-button'], `Lock${installed(isMac ? 'Cmd+L' : 'Ctrl+L')}`);
+                    assert.equal(titles['word-wrap-button'], `Word Wrap${isMac ? '' : installed('Ctrl+W')}`);
+                    assert.equal(titles['save-close-button']!.endsWith(installed(isMac ? 'Option+Shift+S' : 'Alt+Shift+S')), true, titles['save-close-button']);
+                    assert.equal(Object.values(titles).some((title) => title.includes(isMac ? 'Ctrl' : 'Cmd')), false);
+                    await page.context().close();
+                }
+            }
+        });
+
+        test('the strength of a new password and Caps Lock are shown', async () => {
+            const page = await openApp();
+            await page.fill('#editor', 'text');
+            await page.click('#save-button');
+            const dialog = '#new-password-dialog';
+            const getHint = async () => (await page.isVisible(`${dialog} .password-hint`)) ? page.innerText(`${dialog} .password-hint`) : null;
+            assert.equal(await getHint(), null);
+            for (const [text, level] of [['Password1!', 'weak'], ['kT9#vQ2xLm', 'medium'], ['kT9#vQ2xLm7&Rw', 'strong']] as const) {
+                await page.fill(`${dialog} [name=password]`, text);
+                assert.equal(await getHint(), `Strength: ${level}`);
+            }
+            const press = (name: string, isOn: boolean) => page.dispatchEvent(`${dialog} [name=${name}]`, 'keyup', { key: 'CapsLock', modifierCapsLock: isOn, bubbles: true });
+            await press('confirmation', true);
+            assert.match((await getHint())!, /^Strength: strong\s*Caps Lock is on$/);
+            await press('confirmation', false);
+            assert.equal(await getHint(), 'Strength: strong');
+            await press('name', true);
+            assert.equal(await getHint(), 'Strength: strong', 'only for passwords');
+            await press('password', true);
+            await page.click(`${dialog} .cancel`);
+            await page.click('#save-button');
+            assert.equal(await getHint(), null, 'nothing is left of the last password');
+            await page.click(`${dialog} .generate-password`);
+            await page.click('#generator-use');
+            await page.waitForSelector(`${dialog} .password-hint .strong`);
+            assert.equal(await getHint(), 'Strength: very strong');
+            await page.click(`${dialog} .cancel`);
+
+            // The strength is only for a new password
+            await page.context().close();
+            const other = await openApp();
+            await select(other, '#open-button', toFile('note.cnp', referenceEncrypt('text', password, null)));
+            await other.fill('#open-dialog [name=password]', 'a');
+            assert.equal(await other.isVisible('#open-dialog .password-hint'), false);
+            await other.dispatchEvent('#open-dialog [name=password]', 'keydown', { key: 'A', modifierCapsLock: true, bubbles: true });
+            assert.equal(await other.innerText('#open-dialog .password-hint'), 'Caps Lock is on');
+            await close(other);
         });
 
         test('tab width, left padding and opening links', async () => {
@@ -2836,8 +2899,15 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const other = await page.context().newPage();
             await other.goto(server.url);
             assert.equal(await other.isVisible('#recent-button'), true);
+            // One file is removed, the others stay, and nothing is opened
+            const before = await getList();
+            await page.click('#recent-files li:nth-child(2) .remove');
+            assert.equal(await page.isVisible('#recent-dialog'), true);
+            assert.equal(await page.evaluate(() => document.activeElement!.ariaLabel), `Remove ${before[2]} from the list`);
+            await page.click('#recent-dialog .cancel');
+            assert.deepEqual(await getList(), before.filter((_, i) => i !== 1));
+            assert.equal((await getRecords()).length, before.length - 1);
             // The list can be cleared, the opened note doesn't come back
-            await getList();
             await page.click('#recent-clear');
             assert.deepEqual(await getList(), []);
             assert.equal(await page.isVisible('#recent-empty'), true);
@@ -2845,6 +2915,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#recent-dialog .cancel');
             await pick(names[1]!);
             assert.deepEqual(await getList(), [names[1]]);
+            await page.click('#recent-files .remove');
+            assert.deepEqual([await page.isVisible('#recent-empty'), await page.isDisabled('#recent-clear')], [true, true]);
             await page.click('#recent-dialog .cancel');
             await setOn(false);
             assert.equal(await page.isVisible('#recent-button'), false);
@@ -3134,6 +3206,47 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             assert.equal(await getText(page), sampleText);
             await page.context().close();
             problems.length = 0;
+        });
+
+        test('the check and the update end with a message if the service worker does not answer', async () => {
+            const page = await openApp();
+            await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+            await page.clock.install({ time: Date.now() });
+            await page.reload();
+            await page.evaluate(() => {
+                const state = window as any;
+                state.commands = [];
+                state.isSilent = true;
+                ServiceWorker.prototype.postMessage = (command: unknown, ports: any) => {
+                    state.commands.push(command);
+                    if (!state.isSilent) {
+                        ports[0].postMessage({ result: { version: '99.0.0', changes: [], sha256: 'a'.repeat(64), isInstalled: false } });
+                    }
+                };
+            });
+            const waitForCommands = (count: number) => page.waitForFunction((count) => (window as any).commands.length === count, count);
+            await page.click('#settings-button');
+            await openSection(page, 'about');
+            await page.click('#check-button');
+            await waitForCommands(1);
+            assert.equal(await page.isDisabled('#check-button'), true);
+            await page.clock.fastForward(31_000);
+            await waitForUpdateState(page, 'Unable to check: There is no answer, try again.');
+            assert.equal(await page.isDisabled('#check-button'), false);
+
+            await page.evaluate(() => { (window as any).isSilent = false; });
+            await page.click('#check-button');
+            await page.waitForSelector('#update-dialog[open]');
+            await page.evaluate(() => { (window as any).isSilent = true; });
+            await page.click('#install-button');
+            await waitForCommands(3);
+            await page.clock.fastForward(100_000);
+            assert.equal(await page.isDisabled('#install-button'), true, 'a slow download is not stopped');
+            await page.clock.fastForward(100_000);
+            await page.waitForFunction(() => document.querySelector('#update-dialog .error')!.textContent !== '');
+            assert.equal(await page.textContent('#update-dialog .error'), 'There is no answer, try again.');
+            assert.deepEqual([await page.textContent('#install-button'), await page.isDisabled('#install-button')], ['Update', false]);
+            await page.context().close();
         });
 
         test('after an update the note is opened with its key file and unsaved changes, but a locked note stays locked', async () => {

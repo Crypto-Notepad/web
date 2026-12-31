@@ -315,7 +315,7 @@ async function openWhenReady(open: () => Promise<void>): Promise<void> {
         while (isBusy || document.querySelector('dialog[open]')) {
             await new Promise((resolve) => setTimeout(resolve, 200));
         }
-        await runCommand('Unable to open the file:', launched[0]!);
+        await runCommand('Unable to open the file.', launched[0]!);
         launched.shift();
     }
 }
@@ -816,7 +816,7 @@ async function prepareUpdate(): Promise<boolean> {
         return await save();
     } catch (error) {
         setState('Not saved');
-        await showError('Unable to save the file:', error);
+        await showError('Unable to save the file.', error);
         return false;
     } finally {
         isBusy = false;
@@ -825,19 +825,19 @@ async function prepareUpdate(): Promise<boolean> {
 }
 
 function addEventListeners(): void {
-    const save_ = (asNewFile: boolean) => runCommand('Unable to save the file:', () => save(asNewFile));
-    const open = () => runCommand('Unable to open the file:', () => openNote(pickFile));
-    buttons.new.addEventListener('click', () => runCommand('Unable to create a note:', newNote));
+    const save_ = (asNewFile: boolean) => runCommand('Unable to save the file.', () => save(asNewFile));
+    const open = () => runCommand('Unable to open the file.', () => openNote(pickFile));
+    buttons.new.addEventListener('click', () => runCommand('Unable to create a note.', newNote));
     buttons.open.addEventListener('click', open);
     buttons.openEmpty.addEventListener('click', open);
     buttons.save.addEventListener('click', () => save_(false));
     buttons.saveAs.addEventListener('click', () => save_(true));
-    buttons.saveClose.addEventListener('click', () => runCommand('Unable to save the file:', saveAndClose));
-    buttons.deleteFile.addEventListener('click', () => runCommand('Unable to delete the file:', deleteFile));
+    buttons.saveClose.addEventListener('click', () => runCommand('Unable to save the file.', saveAndClose));
+    buttons.deleteFile.addEventListener('click', () => runCommand('Unable to delete the file.', deleteFile));
     buttons.deleteFile.hidden = !canDeleteFile;
-    buttons.password.addEventListener('click', () => runCommand('Unable to change the password:', changePassword));
-    buttons.lock.addEventListener('click', () => runCommand('Unable to lock the note:', lock));
-    buttons.export.addEventListener('click', () => runCommand('Unable to export the note:', exportText));
+    buttons.password.addEventListener('click', () => runCommand('Unable to change the password.', changePassword));
+    buttons.lock.addEventListener('click', () => runCommand('Unable to lock the note.', lock));
+    buttons.export.addEventListener('click', () => runCommand('Unable to export the note.', exportText));
     lockPanel.form.addEventListener('submit', (event) => {
         event.preventDefault();
         void unlock();
@@ -867,7 +867,7 @@ function addEventListeners(): void {
         if (event.dataTransfer?.types.includes('Files')) {
             event.preventDefault();
             const file = getDroppedFile(event.dataTransfer); // the data is available only during the event
-            void runCommand('Unable to open the file:', () => openNote(() => file));
+            void runCommand('Unable to open the file.', () => openNote(() => file));
         }
     });
 
@@ -914,7 +914,7 @@ function start(): void {
     startLinks();
     startEditorCommands(() => editor, update, setState);
     startLockSettings();
-    startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file:', () => openNote(getFile)));
+    startRecent(() => note.handle, (getFile) => void runCommand('Unable to open the file.', () => openNote(getFile)));
     startKeyFileMemory();
     startSettingsStore();
     startClipboardClear(setState);
@@ -923,7 +923,7 @@ function start(): void {
         isBusy: () => isBusy,
         lock: lockAutomatically,
         report: setState,
-        showError: (error) => showError('Unable to lock the note:', error)
+        showError: (error) => showError('Unable to lock the note.', error)
     });
     update();
     const isWithFile = isFileLaunch(location.href);
@@ -942,7 +942,7 @@ function start(): void {
         getKeyFile: () => note.keyFile,
         getId: getOpenedId,
         report: setState,
-        saveNote: () => void runCommand('Unable to save the file:', () => save(false))
+        saveNote: () => void runCommand('Unable to save the file.', () => save(false))
     }, kept.drafts);
     void startKeepSetting(opened, drafts);
     void drafts.then(() => opened).then(() => isShortcut ? undefined : showOpened())
@@ -951,8 +951,8 @@ function start(): void {
     startInstall();
     startHotkeys();
     startShortcuts({
-        new: () => runCommand('Unable to create a note:', newNote),
-        open: () => runCommand('Unable to open the file:', openAfterTap)
+        new: () => runCommand('Unable to create a note.', newNote),
+        open: () => runCommand('Unable to open the file.', openAfterTap)
     }, (handle) => void openLaunched(handle));
     startOtherWindows(() => note.handle);
     if (isShared) {

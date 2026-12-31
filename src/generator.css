@@ -75,9 +75,12 @@
     font-weight: 600;
 }
 
-#generator-strength.weak { color: var(--error); }
-#generator-strength.medium { color: var(--amber); }
-#generator-strength.strong { color: var(--green); }
+#generator-strength.weak,
+.password-hint .weak { color: var(--error); }
+#generator-strength.medium,
+.password-hint .medium { color: var(--amber); }
+#generator-strength.strong,
+.password-hint .strong { color: var(--green); }
 
 #generator-list {
     max-height: 180px;
