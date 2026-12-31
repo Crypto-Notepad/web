@@ -6,6 +6,7 @@
 * On a Mac the names of the buttons show the right keys: Cmd instead of Ctrl
 * The check for updates and the update stop with a message if there is no answer
 * The strength of a new password is shown, and a warning if Caps Lock is on
+* One file can be removed from the recent files
 
 ## 1.1.1 (2026-12-29)
 
