@@ -2899,8 +2899,15 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             const other = await page.context().newPage();
             await other.goto(server.url);
             assert.equal(await other.isVisible('#recent-button'), true);
+            // One file is removed, the others stay, and nothing is opened
+            const before = await getList();
+            await page.click('#recent-files li:nth-child(2) .remove');
+            assert.equal(await page.isVisible('#recent-dialog'), true);
+            assert.equal(await page.evaluate(() => document.activeElement!.ariaLabel), `Remove ${before[2]} from the list`);
+            await page.click('#recent-dialog .cancel');
+            assert.deepEqual(await getList(), before.filter((_, i) => i !== 1));
+            assert.equal((await getRecords()).length, before.length - 1);
             // The list can be cleared, the opened note doesn't come back
-            await getList();
             await page.click('#recent-clear');
             assert.deepEqual(await getList(), []);
             assert.equal(await page.isVisible('#recent-empty'), true);
@@ -2908,6 +2915,8 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             await page.click('#recent-dialog .cancel');
             await pick(names[1]!);
             assert.deepEqual(await getList(), [names[1]]);
+            await page.click('#recent-files .remove');
+            assert.deepEqual([await page.isVisible('#recent-empty'), await page.isDisabled('#recent-clear')], [true, true]);
             await page.click('#recent-dialog .cancel');
             await setOn(false);
             assert.equal(await page.isVisible('#recent-button'), false);

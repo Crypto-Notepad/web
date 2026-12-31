@@ -109,12 +109,30 @@ async function show(open: (getFile: () => Promise<OpenedFile>) => void): Promise
             dialog.close();
             open(() => readFile(record));
         });
-        item.append(button);
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'remove';
+        removeButton.textContent = '✕';
+        removeButton.title = 'Remove from the list';
+        removeButton.ariaLabel = `Remove ${record.name} from the list`;
+        removeButton.addEventListener('click', () => {
+            void enqueue(() => store.remove(record.id)).catch(() => undefined);
+            const next = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector<HTMLElement>('.remove');
+            item.remove();
+            showCount();
+            (next ?? get('.cancel', dialog)).focus();
+        });
+        item.append(button, removeButton);
         return item;
     }));
-    get('#recent-empty').hidden = records.length > 0;
-    get<HTMLButtonElement>('#recent-clear').disabled = records.length === 0;
+    showCount();
     dialog.showModal();
+}
+
+function showCount(): void {
+    const isEmpty = get('#recent-files').childElementCount === 0;
+    get('#recent-empty').hidden = !isEmpty;
+    get<HTMLButtonElement>('#recent-clear').disabled = isEmpty;
 }
 
 function setOn(value: boolean): void {
