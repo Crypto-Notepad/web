@@ -3160,6 +3160,47 @@ export function testApp(engine: BrowserType, part: number, parts: number): void 
             problems.length = 0;
         });
 
+        test('the check and the update end with a message if the service worker does not answer', async () => {
+            const page = await openApp();
+            await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+            await page.clock.install({ time: Date.now() });
+            await page.reload();
+            await page.evaluate(() => {
+                const state = window as any;
+                state.commands = [];
+                state.isSilent = true;
+                ServiceWorker.prototype.postMessage = (command: unknown, ports: any) => {
+                    state.commands.push(command);
+                    if (!state.isSilent) {
+                        ports[0].postMessage({ result: { version: '99.0.0', changes: [], sha256: 'a'.repeat(64), isInstalled: false } });
+                    }
+                };
+            });
+            const waitForCommands = (count: number) => page.waitForFunction((count) => (window as any).commands.length === count, count);
+            await page.click('#settings-button');
+            await openSection(page, 'about');
+            await page.click('#check-button');
+            await waitForCommands(1);
+            assert.equal(await page.isDisabled('#check-button'), true);
+            await page.clock.fastForward(31_000);
+            await waitForUpdateState(page, 'Unable to check: There is no answer, try again.');
+            assert.equal(await page.isDisabled('#check-button'), false);
+
+            await page.evaluate(() => { (window as any).isSilent = false; });
+            await page.click('#check-button');
+            await page.waitForSelector('#update-dialog[open]');
+            await page.evaluate(() => { (window as any).isSilent = true; });
+            await page.click('#install-button');
+            await waitForCommands(3);
+            await page.clock.fastForward(100_000);
+            assert.equal(await page.isDisabled('#install-button'), true, 'a slow download is not stopped');
+            await page.clock.fastForward(100_000);
+            await page.waitForFunction(() => document.querySelector('#update-dialog .error')!.textContent !== '');
+            assert.equal(await page.textContent('#update-dialog .error'), 'There is no answer, try again.');
+            assert.deepEqual([await page.textContent('#install-button'), await page.isDisabled('#install-button')], ['Update', false]);
+            await page.context().close();
+        });
+
         test('after an update the note is opened with its key file and unsaved changes, but a locked note stays locked', async () => {
             for (const isLocked of [false, true]) {
                 const changes = new Map<string, string>();

@@ -5,6 +5,8 @@ import { registerServiceWorker } from './trusted-types.ts';
 import { isNewer, parseVersionInfo, type VersionInfo } from './version.ts';
 
 const day = 24 * 60 * 60 * 1000;
+const checkTimeout = 30_000;
+const installTimeout = 3 * 60_000; // the whole app is downloaded, also with a slow connection
 const guideUrl = 'https://github.com/Crypto-Notepad/web#ways-to-use-it';
 const releasesUrl = 'https://github.com/Crypto-Notepad/web/releases';
 
@@ -12,6 +14,15 @@ type Update = VersionInfo & { way: 'install' | 'sync' | 'download' };
 
 /** Null if the browser can't keep the app for working offline, then it always opens the version from the website */
 let worker: Promise<ServiceWorker | null> = Promise.resolve(null);
+
+/** The service worker can be stopped by the browser and never answer */
+function withTimeout<Result>(promise: Promise<Result>, time: number): Promise<Result> {
+    let timer = 0;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('There is no answer, try again.')), time);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 function askWorker(command: 'check' | 'install'): Promise<any> {
     return worker.then((worker) => new Promise((resolve, reject) => {
@@ -98,7 +109,7 @@ export async function startUpdates(host: UpdatesHost): Promise<void> {
         checkButton.disabled = true;
         state.textContent = 'Checking…';
         try {
-            const update = await check();
+            const update = await withTimeout(check(), checkTimeout);
             save('last-check', String(Date.now()));
             state.textContent = update ? `Version ${update.version} is available.` : 'You have the latest version.';
             get('#update-text').textContent = state.textContent;
@@ -145,7 +156,7 @@ export async function startUpdates(host: UpdatesHost): Promise<void> {
         installButton.textContent = 'Downloading…';
         installError.textContent = '';
         try {
-            await askWorker('install');
+            await withTimeout(askWorker('install'), installTimeout);
             await host.reload();
         } catch (error) {
             installError.textContent = getErrorText(error);
